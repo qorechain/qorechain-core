@@ -181,7 +181,7 @@ func refuseSelfBondBelowFloor(ctx sdk.Context, sk admissionStaking, msg sdk.Msg,
 }
 
 // refuseUnjailBelowFloor refuses MsgUnjail while the validator's operator
-// self-bond is under MinValidatorSelfBond (QSR-2026-0114, option C).
+// self-bond is under MinValidatorSelfBond (option C).
 //
 // THE UNJAIL IS WHERE THE FLOOR WOULD OTHERWISE LEAK. A full exit is allowed
 // from the switch on and the SDK jails the validator for it, but the SDK's own
@@ -265,5 +265,14 @@ func (app *QoreChainApp) executingGenesis(ctx sdk.Context) bool {
 func (app *QoreChainApp) initChainerFlaggingGenesis(ctx sdk.Context, req *abci.RequestInitChain) (*abci.ResponseInitChain, error) {
 	app.inInitChain = true
 	defer func() { app.inInitChain = false }()
-	return app.App.InitChainer(ctx, req)
+	res, err := app.App.InitChainer(ctx, req)
+	if err != nil {
+		return res, err
+	}
+	// A new chain starts with the least-privilege posture the
+	// live networks reached through the v3.2.3 handler.
+	if err := app.applyLeastPrivilegeAtGenesis(ctx); err != nil {
+		return nil, err
+	}
+	return res, nil
 }

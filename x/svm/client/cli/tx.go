@@ -30,6 +30,7 @@ func GetTxCmd() *cobra.Command {
 		GetCmdDeployProgram(),
 		GetCmdExecuteProgram(),
 		GetCmdCreateAccount(),
+		GetCmdSolanaTx(),
 	)
 
 	return cmd
@@ -264,4 +265,52 @@ The lamports argument is the number of lamports to fund the account with.`,
 
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
+}
+
+// GetCmdSolanaTx returns the command that carries a signed Solana
+// wire-format transaction to the chain (v3.2.9). The sender (--from) is the
+// relayer: it signs the Cosmos envelope, pays its gas and is reimbursed the
+// Solana base fee by the transaction's fee payer. It gains no authority over
+// the transaction, whose ed25519 signatures are verified on chain.
+func GetCmdSolanaTx() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "solana-tx [transaction]",
+		Short: "Relay a signed Solana transaction (base64 or base58) through consensus",
+		Example: `  qorechaind tx svm solana-tx AVXo5X7...== --from relayer --generate-only > s.json
+  qorechaind tx pqc cosign s.json --from relayer --pqc-key relayer-mldsa --chain-id <id>`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientTxContext(cmd)
+			if err != nil {
+				return err
+			}
+			raw, err := DecodeSolanaWireTx(args[0])
+			if err != nil {
+				return err
+			}
+			msg := &types.MsgSolanaTransaction{Relayer: clientCtx.GetFromAddress().String(), Transaction: raw}
+			if err := msg.ValidateBasic(); err != nil {
+				return err
+			}
+			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
+		},
+	}
+	flags.AddTxFlagsToCmd(cmd)
+	return cmd
+}
+
+// DecodeSolanaWireTx accepts a transaction as Solana clients print it:
+// base64 (the RPC default for new clients) or base58.
+func DecodeSolanaWireTx(s string) ([]byte, error) {
+	s = strings.TrimSpace(s)
+	if raw, err := base64.StdEncoding.DecodeString(s); err == nil {
+		if _, perr := types.ParseSolanaTransactionDup(raw); perr == nil {
+			return raw, nil
+		}
+	}
+	raw, err := types.Base58DecodeBytes(s, types.SolanaPacketDataSize)
+	if err != nil {
+		return nil, fmt.Errorf("transaction is neither base64 nor base58: %w", err)
+	}
+	return raw, nil
 }

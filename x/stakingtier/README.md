@@ -48,10 +48,15 @@ directly and no commission is taken from the bonus.
 
 `MsgLockDelegation{delegator, validator, amount, months}` commits `amount` of
 an existing delegation to `validator` until `months` calendar months later
-(3, 6 or 12; the block time plus the months, in UTC). While locked, that amount
-cannot be undelegated or redelegated. A lock covers at least `min_lock_amount`
-(10 QOR by default), and one delegator holds at most 16 open locks; both bound
-the work of the epoch settlement, which reads every open lock.
+(3, 6 or 12; the block time plus the months, in UTC: the same day and time, or
+the last day of the target month when that day does not exist in it, so
+August 31 plus 6 months is February 28). Locks made before v3.2.9
+(`stakingtier-lockend-clamped`) keep the end they were given, which for a start
+on the 29th to 31st can be up to three days into the following month. While
+locked, that amount cannot be undelegated or redelegated. A lock covers at
+least `min_lock_amount` (10 QOR by default), and one delegator holds at most 16
+open locks; both bound the work of the epoch settlement, which reads every open
+lock.
 
 - **Enforcement.** The staking message server refuses a `MsgUndelegate` or
   `MsgBeginRedelegate` that would leave the delegation below its locked part.

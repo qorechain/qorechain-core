@@ -13,7 +13,7 @@ const (
 	// refuses them until this switch is on.
 	FeaturePQCKEMRegistry = "pqc-kem-registry"
 	// FeaturePQCRotateKeySizeCheck applies the stateless size rule of a
-	// rotation (the new key has the old key's length, QSR-2026-0607) in block
+	// rotation (the new key has the old key's length) in block
 	// execution, before the fee is charged, the way ValidateBasic would. The
 	// handler always refused such a rotation, but only after the fee.
 	// ValidateBasic itself cannot carry the rule: it has no height, and it

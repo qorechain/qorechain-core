@@ -20,7 +20,7 @@ func genesisWithNodes(rewards ...string) *GenesisState {
 	return gs
 }
 
-// QSR-2026-0496: an initialized reward pool's outstanding must equal the sum
+// An initialized reward pool's outstanding must equal the sum
 // of the nodes' accumulated rewards, and every node's figure must parse.
 func TestGenesisRewardPoolOutstandingMatchesNodes(t *testing.T) {
 	gs := genesisWithNodes("100", "", "250")

@@ -8,6 +8,6 @@ var (
 	ErrMintFailed         = errors.Register(ModuleName, 4, "failed to mint epoch emission")
 	ErrInvalidEpochLength = errors.Register(ModuleName, 5, "invalid epoch length")
 	// ErrEmissionCapRemoved is returned when an update would drop or undercut
-	// the stored emission cap (QSR-2026-0045).
+	// the stored emission cap.
 	ErrEmissionCapRemoved = errors.Register(ModuleName, 6, "update would remove or lower the emission cap below what is minted")
 )

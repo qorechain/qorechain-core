@@ -21,6 +21,8 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 		&MsgUpdateParams{},
 		&MsgCreateAccount{},
 		&MsgRegisterSVMPQCKey{},
+		// Solana wire-format transactions (v3.2.9).
+		&MsgSolanaTransaction{},
 	)
 }
 
@@ -31,4 +33,5 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgUpdateParams{}, "svm/MsgUpdateParams", nil)
 	cdc.RegisterConcrete(&MsgCreateAccount{}, "svm/MsgCreateAccount", nil)
 	cdc.RegisterConcrete(&MsgRegisterSVMPQCKey{}, "svm/MsgRegisterSVMPQCKey", nil)
+	cdc.RegisterConcrete(&MsgSolanaTransaction{}, "svm/MsgSolanaTransaction", nil)
 }

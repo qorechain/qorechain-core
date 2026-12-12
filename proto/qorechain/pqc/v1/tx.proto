@@ -64,6 +64,17 @@ service Msg {
   // RemoveKEMKey withdraws the sender's published KEM key (v3.2.5,
   // pqc-kem-registry).
   rpc RemoveKEMKey(MsgRemoveKEMKey) returns (MsgRemoveKEMKeyResponse);
+
+  // OpenSVMWindow authorises one ed25519 (Solana) key to sign Solana-format
+  // transactions for the sender's account, for a bounded number of blocks,
+  // transactions and total outflow, optionally only towards listed programs.
+  // It is the SVM counterpart of OpenEVMWindow and, like it, is a Cosmos-lane
+  // message: opening a window needs the account's post-quantum signature
+  // (v3.2.9, svm-pqc-authorisation-window).
+  rpc OpenSVMWindow(MsgOpenSVMWindow) returns (MsgOpenSVMWindowResponse);
+
+  // CloseSVMWindow revokes the sender's SVM window immediately (v3.2.9).
+  rpc CloseSVMWindow(MsgCloseSVMWindow) returns (MsgCloseSVMWindowResponse);
 }
 
 // MsgRegisterPQCKey registers a PQC keypair for an account.
@@ -261,3 +272,119 @@ message MsgRemoveKEMKey {
   string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 message MsgRemoveKEMKeyResponse {}
+
+// MsgOpenSVMWindow authorises Solana-format transactions signed by one
+// ed25519 key for the sender's account, bounded like the EVM window by
+// blocks, transaction count and total outflow (value plus fees, in uqor),
+// optionally narrowed to listed programs. Opening replaces any existing SVM
+// window of the sender.
+message MsgOpenSVMWindow {
+  option (cosmos.msg.v1.signer) = "sender";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // svm_pubkey is the 32-byte ed25519 public key (a Solana keypair's
+  // address) whose signatures the window admits for the sender's account.
+  bytes svm_pubkey = 2 [(gogoproto.customname) = "SVMPubkey"];
+  // blocks is how long the window stays open, counted from the block that
+  // opens it. Bounded by the module's maximum.
+  uint64 blocks = 3;
+  // max_txs is how many Solana transactions the window admits.
+  uint64 max_txs = 4;
+  // max_value is the total outflow the window admits, in uqor, native QOR
+  // only (lamports): from svm-window-gross-outflow the larger of the gross
+  // lamports leaving the accounts the admitted transactions name (less what
+  // returns to the account) and the loader / controlled-account rule (the
+  // account's native decrease plus what the accounts it controls send or
+  // hand to others), fees included. Token amounts are NOT counted: with an
+  // empty allowed_programs the key may transfer and burn the account's
+  // tokens; lasting grants (delegates, token account owner or close
+  // authority, mint or freeze authority) need allowed_programs to name the
+  // token program.
+  string max_value = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false
+  ];
+  // allowed_programs, when non-empty, narrows the window to transactions
+  // whose every instruction calls one of these programs (base58 ids).
+  repeated string allowed_programs = 6;
+  // svm_key_proof is the 64-byte ed25519 signature (RFC 8032, pure Ed25519,
+  // no prehash, no context), by the svm_pubkey key, over the sign bytes
+  // below, encoded as UTF-8 (all characters are ASCII). The sign bytes name
+  // the key's window-proof nonce N: how many windows have been opened with a
+  // proof for this svm_pubkey so far (by any account). Query it with
+  // Query/SVMWindowKeyProof (REST GET
+  // /qorechain/pqc/v1/svm_window_key_proof/{svm_pubkey}?sender=...), which
+  // also returns the exact sign bytes for a sender. A proof opens exactly one
+  // window: the next open of the same key needs N+1.
+  //
+  // N = 0 (the key's first window; unchanged from the first v3.2.9 text):
+  //   "qorechain-svm-window-key-v1|" + chain_id + "|" + sender + "|" + base58(svm_pubkey)
+  // N > 0:
+  //   "qorechain-svm-window-key-v1|" + chain_id + "|" + sender + "|" + base58(svm_pubkey) + "|" + decimal(N)
+  //
+  // That is: the literal prefix "qorechain-svm-window-key-v1", then the
+  // chain id exactly as in the transaction (e.g. "qorechain-diana"), the
+  // sender exactly as in the sender field (bech32, lower case), svm_pubkey in
+  // Bitcoin-alphabet base58 (as Solana prints addresses) and, for N > 0 only,
+  // N in decimal ASCII with no sign and no leading zeros (1, 2, ...,
+  // 18446744073709551615), each separated by one "|" (0x7c), with no spaces,
+  // no length prefix and no trailing newline. It proves that the account
+  // opening the window holds the Solana key it binds. Required from
+  // pqc-svm-window-key-proof (v3.2.9); a Solana public key is public, so
+  // without it any account could bind someone else's key. A proof over the
+  // wrong N is refused with the expected nonce in the error. Test vectors
+  // (N = 0, 1 and 18446744073709551615): the svm_key_proof
+  // test vector", TestSVMWindowKeyProofVector and
+  // TestSVMWindowKeyProofVectorNonces.
+  bytes svm_key_proof = 7 [(gogoproto.customname) = "SVMKeyProof"];
+  // on_behalf_max_txs is how many MsgExecuteProgram the window admits that
+  // the account did not send itself (an authz grant of MsgExecuteProgram,
+  // exercised by a person or a contract), counting MsgCreateAccount,
+  // MsgDeployProgram and relayed MsgExecuteProgram sent on its behalf too. Zero (the default) admits none:
+  // such a grant is refused. This budget is separate from max_txs, which
+  // only the authorised ed25519 key spends (v3.2.9,
+  // svm-execute-on-behalf-window).
+  // Field 7 is svm_key_proof (announced to the SDK);
+  // the on-behalf budget takes 8 and 9.
+  uint64 on_behalf_max_txs = 8;
+  // on_behalf_max_value is the total outflow, in uqor, those executions may
+  // cause (gross lamports leaving the accounts they touch, the lamports of a
+  // nested MsgCreateAccount, the rent of a nested MsgDeployProgram, and the
+  // SVM flat fee each nested execute or deploy makes the account pay),
+  // separate from max_value. It must be at least on_behalf_max_txs times the
+  // flat fee; zero refuses every on-behalf execution.
+  // Nullable, so a window opened without an on-behalf budget encodes exactly
+  // as before this field existed (the field is omitted).
+  string on_behalf_max_value = 9 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = true
+  ];
+  // bridge_max_txs is how many calls into the SVM the window admits that come
+  // through the EVM bridge precompile 0x0901 for this account: calls made by
+  // the account's own classical (EVM-lane) key, and by any code the account
+  // delegated to with EIP-7702, which anyone can invoke. Zero (the default)
+  // admits none. This budget is separate from max_txs and from the
+  // on-behalf budget, so a budget given to authz grantees never authorises
+  // the EVM side (v3.2.10, crossvm-bridge-svm; set from that switch only).
+  uint64 bridge_max_txs = 10;
+  // bridge_max_value is the total outflow, in uqor, those calls may cause
+  // (gross lamports leaving the accounts they touch). Token changes need
+  // allowed_programs to name the token program, as for the on-behalf budget.
+  // Nullable: a window without a bridge budget encodes as before.
+  string bridge_max_value = 11 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = true
+  ];
+}
+message MsgOpenSVMWindowResponse {
+  uint64 expiry_height = 1;
+}
+
+message MsgCloseSVMWindow {
+  option (cosmos.msg.v1.signer) = "sender";
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message MsgCloseSVMWindowResponse {}

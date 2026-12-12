@@ -66,7 +66,7 @@ func blockBytes(txs [][]byte) int64 {
 	return cmttypes.ComputeProtoSizeForTxs(ctxs)
 }
 
-// The reporter's PoC (QSR-2026-0029): a backlog of large txs from distinct
+// The reporter's PoC: a backlog of large txs from distinct
 // signers. The default handler verifies every one of them; this handler only
 // verifies what it can include.
 func TestPrepareProposalVerifiesOnlyWhatFits(t *testing.T) {

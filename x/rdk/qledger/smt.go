@@ -5,8 +5,7 @@
 //
 // Everything here is deterministic and pure: the chain uses it to decide a
 // fraud proof, and sequencers, challengers and clients use the same code to
-// compute the roots they publish. The specification is in
-// testnet/handoff-v328/RDK-DATA-BASED-DESIGN.md, section 12.
+// compute the roots they publish.
 package qledger
 
 import (

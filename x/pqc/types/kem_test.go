@@ -128,7 +128,7 @@ func TestKEMKeyMessagesAreKeyManagement(t *testing.T) {
 	}
 }
 
-// QSR-2026-0607, the reporter's case: a rotation whose new key has another
+// the reporter's case: a rotation whose new key has another
 // length than the old one. ValidateBasic still accepts it (it runs in block
 // execution, so it keeps its historical answer); the switch-gated rule refuses
 // it from FeaturePQCRotateKeySizeCheck on, and only then.

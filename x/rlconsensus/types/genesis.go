@@ -46,6 +46,13 @@ func (gs GenesisState) Validate() error {
 	if !ValidAgentMode(gs.AgentStatus.Mode) {
 		return fmt.Errorf("invalid agent mode in status: %d", gs.AgentStatus.Mode)
 	}
+	// Counters are never negative. The mode in the status is
+	// not compared with params.agent_mode: they differ legitimately while
+	// the circuit breaker holds the agent.
+	if gs.AgentStatus.LastObservationAt < 0 || gs.AgentStatus.LastActionAt < 0 || gs.AgentStatus.BlocksSinceRevert < 0 {
+		return fmt.Errorf("agent status counters must be non-negative: last_observation_at %d, last_action_at %d, blocks_since_revert %d",
+			gs.AgentStatus.LastObservationAt, gs.AgentStatus.LastActionAt, gs.AgentStatus.BlocksSinceRevert)
+	}
 	if gs.PolicyWeights != nil {
 		if err := gs.PolicyWeights.Validate(); err != nil {
 			return fmt.Errorf("invalid policy weights: %w", err)

@@ -141,6 +141,12 @@ framework + the enforced license gate. (Only the subset of networks with a
 permissionless validator role can be validated by stake; the rest run as
 full nodes for the bridge.)
 
+## QCB (from v3.2.9): submitter and recipient rules
+
+- **Own message.** Every bridge message, legacy or QCB, must be one of its signer's own top-level transaction messages (`qcb-pqc-submitter-own-message`), whatever the `require_pqc_submitter` param says. A copy dispatched by a contract, an authz grantee or a group proposal is refused, even when the account signed the surrounding transaction. With `require_pqc_submitter` on, the account must also have signed with its post-quantum key. Governance-executed messages are exempt.
+- **Recipient the bank does not pay.** A deposit whose recipient is a module account can never be minted. When it reaches its attestation quorum and would be minted, it is recorded `undeliverable` (nothing is minted and it is never re-queued). A guardian may challenge it, and governance rules on it: it approves the deposit with a `new_recipient`, or rejects it, which drops the record. The deposited funds stay in the counterparty vault until then.
+- **Legacy operations.** Under the v3.2.9 lockdown no legacy operation is attested or executed (`qcb-legacy-attestation-lockdown`). The v3.2.9 upgrade closes every legacy operation not executed: a withdrawal gets its escrowed `bridge/<chain>/<asset>` coins back, a deposit is closed with nothing minted (event `bridge_legacy_operation_closed`).
+
 ## API Endpoints
 
 ```

@@ -3,7 +3,7 @@ package types
 // Layer and rollup ids are store-key components joined with '/', and some
 // keeper loops walk every key under "<id>/". An id that contains '/' (or
 // sorts as another id's extension) lets one layer's anchors, batches or blobs
-// be read as another's (QSR-2026-0262). From v3.2.2 (FeatureRDKIntegrity) a
+// be read as another's. From v3.2.2 (FeatureRDKIntegrity) a
 // new id must match
 //
 //	^[a-z0-9][a-z0-9._-]{2,63}$

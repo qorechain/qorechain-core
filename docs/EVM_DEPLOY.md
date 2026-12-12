@@ -57,6 +57,8 @@ Fund the account (testnet faucet, or a transfer to either form of the address).
 ```bash
 qorechaind tx pqc gen-key deployer-mldsa
 # prints public_key_hex and stores the private key under ~/.qorechaind/pqc/deployer-mldsa.dilithium
+# The key is random: no mnemonic re-derives it. Back up that file, or derive the key
+# from the mnemonic instead: echo "<mnemonic>" | qorechaind tx pqc recover-key deployer-mldsa <qor1-address>
 
 qorechaind tx pqc register-key-v2 dilithium5 <public_key_hex> hybrid \
   --pqc-key deployer-mldsa \

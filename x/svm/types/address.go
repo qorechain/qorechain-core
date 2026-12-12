@@ -191,7 +191,7 @@ func Base58Encode(addr [32]byte) string {
 // bytes. 58^44 > 2^256, and each extra leading '1' adds a whole zero byte while
 // the remaining number loses fewer than 8 bits, so every valid-alphabet string
 // longer than this already failed the 32-byte bound below. Checking the length
-// first only skips the work (QSR-2026-0053 finding 5).
+// first only skips the work.
 const base58MaxAddressLen = 44
 
 // Base58Decode decodes a Base58 string to a [32]byte address using the Bitcoin alphabet.
@@ -261,7 +261,7 @@ func Base58Decode(s string) ([32]byte, error) {
 // wallet) produces for those 32 bytes. Base58Decode right-aligns whatever
 // number a string encodes, so "2" and thirty-one '1's followed by "2" name the
 // same address; a string-keyed allowlist, an indexer or an event filter would
-// treat them as two (QSR-2026-0262). The error names the canonical form.
+// treat them as two. The error names the canonical form.
 func Base58DecodeCanonical(s string) ([32]byte, error) {
 	addr, err := Base58Decode(s)
 	if err != nil {

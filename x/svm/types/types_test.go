@@ -2,7 +2,7 @@ package types
 
 import (
 	"bytes"
-	"sync"
+	"strings"
 	"testing"
 
 	sdkmath "cosmossdk.io/math"
@@ -389,20 +389,32 @@ func TestRecentBlockhashKey(t *testing.T) {
 // Bech32 test helpers
 // ---------------------------------------------------------------------------
 
-var setBech32Once sync.Once
-
-func initBech32() {
-	setBech32Once.Do(func() {
-		config := sdk.GetConfig()
-		config.SetBech32PrefixForAccount("qor", "qorpub")
-		config.SetBech32PrefixForValidator("qorvaloper", "qorvaloperpub")
-		config.SetBech32PrefixForConsensusNode("qorvalcons", "qorvalconspub")
+// initBech32 switches the process-wide prefixes to QoreChain's for one test
+// and restores them afterwards, with the SDK's bech32 cache (keyed by bytes,
+// not prefix) off meanwhile, so no test sees another test's prefix
+// (go test -shuffle).
+func initBech32(t *testing.T) {
+	t.Helper()
+	cfg := sdk.GetConfig()
+	acc, accPub := cfg.GetBech32AccountAddrPrefix(), cfg.GetBech32AccountPubPrefix()
+	val, valPub := cfg.GetBech32ValidatorAddrPrefix(), cfg.GetBech32ValidatorPubPrefix()
+	cons, consPub := cfg.GetBech32ConsensusAddrPrefix(), cfg.GetBech32ConsensusPubPrefix()
+	cacheWas := sdk.IsAddrCacheEnabled()
+	sdk.SetAddrCacheEnabled(false)
+	cfg.SetBech32PrefixForAccount("qor", "qorpub")
+	cfg.SetBech32PrefixForValidator("qorvaloper", "qorvaloperpub")
+	cfg.SetBech32PrefixForConsensusNode("qorvalcons", "qorvalconspub")
+	t.Cleanup(func() {
+		cfg.SetBech32PrefixForAccount(acc, accPub)
+		cfg.SetBech32PrefixForValidator(val, valPub)
+		cfg.SetBech32PrefixForConsensusNode(cons, consPub)
+		sdk.SetAddrCacheEnabled(cacheWas)
 	})
 }
 
 func validQorAddress(t *testing.T) string {
 	t.Helper()
-	initBech32()
+	initBech32(t)
 	addr := bytes.Repeat([]byte{0x01}, 20)
 	bech32Addr, err := sdk.Bech32ifyAddressBytes("qor", addr)
 	if err != nil {
@@ -666,5 +678,19 @@ func TestGenesisDustValidated(t *testing.T) {
 		if gs.Validate() == nil {
 			t.Fatalf("invalid dust %v accepted", bad)
 		}
+	}
+}
+
+// MsgSolanaTransaction refuses a non-canonical relayer.
+func TestMsgSolanaTransactionRelayerCanonical(t *testing.T) {
+	relayer := sdk.AccAddress(bytes.Repeat([]byte{9}, 20)).String()
+	m := &MsgSolanaTransaction{Relayer: strings.ToUpper(relayer), Transaction: []byte{0}}
+	err := m.ValidateBasic()
+	if err == nil || !strings.Contains(err.Error(), "canonical") {
+		t.Fatalf("upper-case relayer not refused as non-canonical: %v", err)
+	}
+	m.Relayer = relayer
+	if err := m.ValidateBasic(); err != nil && strings.Contains(err.Error(), "canonical") {
+		t.Fatalf("canonical relayer refused: %v", err)
 	}
 }

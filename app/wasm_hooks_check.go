@@ -26,7 +26,7 @@ func assertRuntimeKeepsWasmHooks() {
 		if len(m.PrepareCheckStaters) != 0 {
 			panic("runtime PrepareCheckStaters are configured: they would replace the application's " +
 				"post-commit wasm gas multiplier sync; chain the module PrepareCheckStaters into " +
-				"syncWasmGasMultiplier's hook before adding them")
+				"prepareCheckStateSync before adding them")
 		}
 	}
 }

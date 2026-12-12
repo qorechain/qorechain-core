@@ -6,6 +6,8 @@ import (
 	"context"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	"github.com/qorechain/qorechain-core/x/svm/types"
 )
 
 // SVMComputeBudgetDecorator is a pass-through stub for public builds.
@@ -33,5 +35,20 @@ func NewSVMDeductFeeDecorator(_ SVMKeeper, _ SVMBankKeeper) SVMDeductFeeDecorato
 }
 
 func (SVMDeductFeeDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+	return next(ctx, tx, simulate)
+}
+
+// SVMSolanaTxDecorator refuses MsgSolanaTransaction in public builds, which
+// carry no SVM runtime.
+type SVMSolanaTxDecorator struct{}
+
+func NewSVMSolanaTxDecorator(_ SVMKeeper) SVMSolanaTxDecorator { return SVMSolanaTxDecorator{} }
+
+func (SVMSolanaTxDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+	for _, m := range tx.GetMsgs() {
+		if _, ok := m.(*types.MsgSolanaTransaction); ok {
+			return ctx, types.ErrSolanaTxNotEnabled
+		}
+	}
 	return next(ctx, tx, simulate)
 }

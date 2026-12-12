@@ -1,5 +1,3 @@
-//go:build full
-
 package cli
 
 import (
@@ -186,7 +184,7 @@ func (fx *cliFixture) verifyHybrid(t *testing.T, raw *txtypes.TxRaw, pqcPub []by
 	return &body
 }
 
-// TestCosignOfflinePrints pins QSR-2026-0273: --offline with account number,
+// TestCosignOfflinePrints checks --offline with account number,
 // sequence and an explicit sign-bytes form prints a fully signed tx and talks
 // to no node.
 func TestCosignOfflinePrints(t *testing.T) {
@@ -232,11 +230,11 @@ func TestCosignOfflineRefusals(t *testing.T) {
 }
 
 // TestRotateKeyRefusesUnsavedRandomKey pins the stranded-key half of
-// QSR-2026-0273: a random new key without --new-key-out is refused before
+// A random new key without --new-key-out is refused before
 // anything is signed.
 func TestRotateKeyRefusesUnsavedRandomKey(t *testing.T) {
 	fx := newCLIFixture(t)
-	_, err := fx.run(getCmdRotatePQCKey(), "some mnemonic words", "--from", fx.keyName, "--chain-id", testChainID,
+	_, err := fx.run(getCmdRotatePQCKey(), testMnemonic, "--from", fx.keyName, "--chain-id", testChainID,
 		"--new-random", "--offline", "--account-number", "5", "--sequence", "7", "--sign-bytes", "v2")
 	if err == nil || !strings.Contains(err.Error(), "would not be saved") {
 		t.Fatalf("got %v", err)
@@ -250,7 +248,7 @@ func TestRotateKeyOfflineSavesKeyThenPrints(t *testing.T) {
 	fx := newCLIFixture(t)
 	args := []string{"--from", fx.keyName, "--chain-id", testChainID, "--old-derivation", "bridge",
 		"--new-random", "--new-key-out", "next", "--offline", "--account-number", "5", "--sequence", "7", "--sign-bytes", "v2"}
-	if _, err := fx.run(getCmdRotatePQCKey(), "some mnemonic words", args...); err != nil {
+	if _, err := fx.run(getCmdRotatePQCKey(), testMnemonic, args...); err != nil {
 		t.Fatal(err)
 	}
 	path := pqcKeyPath(fx.home, "next")
@@ -262,7 +260,7 @@ func TestRotateKeyOfflineSavesKeyThenPrints(t *testing.T) {
 		t.Fatalf("new key mode %04o", fi.Mode().Perm())
 	}
 
-	oldPub, _, err := qpqc.MLDSA87.KeygenFromSeed(qpqc.Shake256([]byte("some mnemonic words"), 32))
+	oldPub, _, err := qpqc.MLDSA87.KeygenFromSeed(qpqc.Shake256([]byte(testMnemonic), 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +281,7 @@ func TestRotateKeyOfflineSavesKeyThenPrints(t *testing.T) {
 
 	// A second run must not replace the stored key.
 	before, _ := os.ReadFile(path)
-	if _, err := fx.run(getCmdRotatePQCKey(), "some mnemonic words", args...); err == nil {
+	if _, err := fx.run(getCmdRotatePQCKey(), testMnemonic, args...); err == nil {
 		t.Fatal("overwrote an existing new-key file")
 	}
 	after, _ := os.ReadFile(path)

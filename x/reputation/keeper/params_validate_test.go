@@ -6,7 +6,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/reputation/types"
 )
 
-// QSR-2026-0601 item 2: SetParams refuses a set genesis validation would
+// SetParams refuses a set genesis validation would
 // refuse, and writes nothing when it does.
 func TestSetParamsValidates(t *testing.T) {
 	k, ctx, key := setupRepV2(t, false)

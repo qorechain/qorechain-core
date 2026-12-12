@@ -15,7 +15,7 @@ type strandedReserveCorrector interface {
 
 // upgradeV3_2_3Econ is the economics step of the v3.2.3 release handler.
 //
-// QSR-2026-0341: the v3.2.0 handler recorded the stranded staker share as the
+// The v3.2.0 handler recorded the stranded staker share as the
 // distribution balance minus a liability that counted unwithdrawn commission
 // twice, so about 3.81M QOR on mainnet that backs no claim was left out of the
 // releasable reserve. Here, once, at the plan height, the reserve is

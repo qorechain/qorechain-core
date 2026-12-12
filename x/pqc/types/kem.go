@@ -134,8 +134,7 @@ func IsKEMKeyMsg(msg sdk.Msg) bool {
 	return false
 }
 
-// ValidateRotationKeySizes is the stateless size rule of a rotation
-// (QSR-2026-0607): a rotation keeps the algorithm, so the new key has the old
+// ValidateRotationKeySizes is the stateless size rule of a rotation: a rotation keeps the algorithm, so the new key has the old
 // key's length. Which length that is depends on the account's algorithm, which
 // needs state; the handler checks it. MsgRotatePQCKey.ValidateBasic checks
 // presence only and cannot be tightened (it runs in block execution and has

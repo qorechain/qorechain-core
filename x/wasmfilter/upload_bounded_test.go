@@ -68,7 +68,7 @@ func TestInspectUploadBounded(t *testing.T) {
 //
 // Work is measured as the bytes the check allocates (what unpacking and
 // inspecting cost in memory, and what it touches), not as a ratio of wall
-// clock times, which a loaded machine distorts (confirmation review 2, I5).
+// clock times, which a loaded machine distorts.
 // Allocation is deterministic for a given input, so the bounds below are
 // exact properties, not timing luck:
 //   - refusing the lie costs the same whatever the real size behind it

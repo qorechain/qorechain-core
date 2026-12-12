@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"cosmossdk.io/math"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // GenesisState defines the xQORE module's genesis state.
@@ -29,10 +30,10 @@ func (gs GenesisState) Validate() error {
 	if err := gs.Params.Validate(); err != nil {
 		return fmt.Errorf("invalid params: %w", err)
 	}
-	if gs.TotalLocked.IsNegative() {
+	if gs.TotalLocked.IsNil() || gs.TotalLocked.IsNegative() {
 		return fmt.Errorf("total_locked must be non-negative")
 	}
-	if gs.TotalXQORE.IsNegative() {
+	if gs.TotalXQORE.IsNil() || gs.TotalXQORE.IsNegative() {
 		return fmt.Errorf("total_xqore must be non-negative")
 	}
 	seen := make(map[string]bool)
@@ -44,11 +45,23 @@ func (gs GenesisState) Validate() error {
 		if pos.Owner == "" {
 			return fmt.Errorf("position[%d]: owner must not be empty", i)
 		}
-		if pos.Locked.IsNegative() {
+		if pos.Locked.IsNil() || pos.Locked.IsNegative() {
 			return fmt.Errorf("position[%d]: locked must be non-negative", i)
 		}
-		if pos.XBalance.IsNegative() {
+		if pos.XBalance.IsNil() || pos.XBalance.IsNegative() {
 			return fmt.Errorf("position[%d]: x_balance must be non-negative", i)
+		}
+		// Locking mints xQORE one for one and unlocking burns the same
+		// amount of both, so every position holds exactly as much xQORE as
+		// it has QOR locked. A position with more xQORE than locked QOR is
+		// unbacked governance weight and a claim on other holders' QOR.
+		if !pos.Locked.Equal(pos.XBalance) {
+			return fmt.Errorf("position[%d]: x_balance %s does not equal locked %s", i, pos.XBalance, pos.Locked)
+		}
+		// Owners are accounts: unlocking pays them and redistribution
+		// skips an owner that does not parse.
+		if _, err := sdk.AccAddressFromBech32(pos.Owner); err != nil {
+			return fmt.Errorf("position[%d]: invalid owner %q: %w", i, pos.Owner, err)
 		}
 	}
 	sumLocked := math.ZeroInt()

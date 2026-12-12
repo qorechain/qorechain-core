@@ -13,7 +13,7 @@ import (
 
 // The consensus engine added in v0.38.24 the pre-unmarshal p2p message filter
 // the blocksync reactor uses to refuse unsolicited BlockResponses and
-// oversized commits (QSR-2026-0060). Without it this does not compile.
+// oversized commits. Without it this does not compile.
 var _ p2p.MsgBytesFilter = (*blocksync.Reactor)(nil)
 
 // Minimum dependency versions carrying security fixes, checked against the
@@ -24,8 +24,8 @@ var _ p2p.MsgBytesFilter = (*blocksync.Reactor)(nil)
 // arrive with a coordinated upgrade.
 func TestSecurityDependencyVersionsPinned(t *testing.T) {
 	for _, dep := range []struct{ name, got, min string }{
-		{"consensus engine", cmtversion.TMCoreSemVer, "v0.38.25"}, // QSR-2026-0060
-		{"grpc-go", grpc.Version, "v1.83.1"},                      // QSR-2026-0319, GHSA-vp52-pcj8-j9qc
+		{"consensus engine", cmtversion.TMCoreSemVer, "v0.38.25"},
+		{"grpc-go", grpc.Version, "v1.83.1"}, // GHSA-vp52-pcj8-j9qc
 	} {
 		if semverLess(dep.got, dep.min) {
 			t.Errorf("%s is %s, below %s which carries the security fix", dep.name, dep.got, dep.min)

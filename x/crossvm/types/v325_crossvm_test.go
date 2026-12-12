@@ -11,7 +11,6 @@ import (
 
 func qorContract(t *testing.T, seed byte) string {
 	t.Helper()
-	initBech32()
 	b := make([]byte, 32)
 	b[0] = seed
 	addr, err := sdk.Bech32ifyAddressBytes("qor", b)

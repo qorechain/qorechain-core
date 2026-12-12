@@ -55,8 +55,7 @@ const (
 // honest proposers never include one, because every mempool already refuses it.
 //
 // BLOCK EXECUTION (FinalizeBlock, and InitChain's gentx delivery) enforces the
-// same bound only when FeatureMultisigSignatureBound is enabled
-// (QSR-2026-0035, QSR-2026-0164). A DeliverTx refusal changes which transactions
+// same bound only when FeatureMultisigSignatureBound is enabled. A DeliverTx refusal changes which transactions
 // are valid, so it waits for the v3.2.2 plan height: below it the switch is off
 // and the decorator passes block execution straight through, exactly as before,
 // so history replays byte-identically. The switch is read off the gas meter, so

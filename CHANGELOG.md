@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.10] - 2026-12-09
+
+A coordinated governance upgrade (plan name `v3.2.10`, applied on mainnet at height 4,653,500 by governance proposal 21). Every consensus change below is guarded by a protocol feature that the v3.2.10 upgrade handler turns on at the plan height (12 features, listed in `ReleaseV3_2_10ProtocolFeatures`); below that height the binary replays history byte-identically.
+
+### Added
+- **Open modules:** the implementation of `x/pqc`, `x/stakingtier`, `x/amm`, `x/lightnode`, `x/burn`, `x/inflation` and `x/gasabstraction` is now in this repository, with the Rust library `libqorepqc` (`pqc/`). It is the source the network build compiles. `make pqc-lib` builds the library; the community build now verifies post-quantum signatures.
+- **Cross-VM bridge for SVM programs (`crossvm-bridge-svm`):** governance can list an SVM program as a bridge target, bound to its deployed code, with an optional strict mode for nested calls. The SVM lane stays disabled on mainnet.
+
+### Changed
+- **Post-quantum key messages (`pqc-key-registration-own-message`):** key registration, rotation, migration and removal count only as a top-level message of the transaction, signed by the account they name.
+- **Rollups:** a qledger-v1 withdrawal index is paid once per rollup (`rdk-qledger-withdrawal-index-once`), and `MsgPostRollupData` is accepted only where its bytes are visible in a transaction (`rdk-post-rollup-data-tx-visible`).
+- **Multilayer anchors (`multilayer-anchor-possession-proven`):** state anchors verify only against a creator key whose possession was proven at registration.
+- **Abstract accounts:** spending limits are plain base-10 integers (`aa-spending-limit-decimal`), and an authenticator must expire after the block that registers it (`aa-authenticator-expiry-future`).
+- **Gas abstraction (`gasabstraction-unique-denoms`):** a fee denom is listed once.
+- **EVM:** the global minimum gas price is compared in the EVM's 18-decimal unit (`evm-global-min-gas-price-scaled`), and the `pqcVerify` precompile accepts a signature over an empty message (`pqc-verify-empty-message`).
+- **SVM:** lamports can be sent to a new Solana key address on every execution path, and a program can be deployed at an address that already holds lamports (`svm-solana-key-credit-any-path`, `svm-deploy-prefunded-address`).
+
+### Notes
+- Upgrade handler: `v3.2.10`. Transaction signing (sign-bytes v2), addresses, decimals, memos and fees are unchanged. A node joining mainnet after the plan height needs v3.2.10 and joins by state sync or a trusted snapshot.
+- The community build still refuses to start on a public network: some modules have no implementation here. See [docs/SDK.md](docs/SDK.md#5-building-into-qorechain-custom-modules--the-build-model).
+
+---
+
+## [3.2.9] - 2026-11-26
+
+A coordinated governance upgrade (plan name `v3.2.9`, applied on mainnet at height 4,420,000). Every consensus change below is guarded by a protocol feature that the v3.2.9 upgrade handler turns on at the plan height (77 features, listed in `ReleaseV3_2_9ProtocolFeatures`); below that height the binary replays history byte-identically.
+
+### Added
+- **Continuous light node rewards (`lightnode-reward-streaming`):** an epoch's light node share is paid out evenly over the epoch, with a one-off credit at the upgrade for rewards that were held back before it.
+- **Solana transactions and tooling:** Solana wire transactions, post-quantum authorisation windows for the SVM lane, the upgradeable loader, address lookup tables, v0 messages, sysvars, crypto syscalls, compute budget and heap requests, logs and return data. The SVM lane stays disabled on mainnet.
+- **Quantum bridge routes (`qcb-routes`, `qcb-withdrawals`, `qcb-pqc-submitter`):** per-route configuration and light-client checks, with post-quantum signed submissions. No route is opened by the upgrade.
+- **Native library checks:** `libqorepqc` and `libqoresvm` carry the SHA-256 of their source and the node refuses one built from any other source; `qorechaind check-libs` runs the check offline.
+- **Simulation limits:** `[qorechain] simulate-timeout` and a share of the node's query slots bound transaction simulation.
+
+### Changed
+- **Canonical addresses:** new messages take canonical bech32 only, and addresses stored in another spelling were rewritten by the upgrade.
+- **Cross-VM:** a call into the SVM must be sent by the account itself; a stricter branch applies to calls through the bridge.
+- **Staking tiers:** an epoch settlement has a bounded amount of work per block, and an early unlock keeps the operator's self-bond floor.
+- **Light nodes:** the heartbeat grace check is bounded per block.
+- **AMM and burn:** stable pools need tokens of equal decimals, and a release of stranded shares is bounded by the distribution module's live surplus.
+- **Abstract accounts:** at most 64 allowed denoms per spending rule.
+- **Reputation:** governance participation follows the gov module's own quorum result.
+
+### Notes
+- Upgrade handler: `v3.2.9`. From this release a new node joins a public network by state sync or a trusted snapshot (see [docs/RUNNING_TESTNET.md](docs/RUNNING_TESTNET.md)).
+
+---
+
 ## [3.2.8] - 2026-11-18
 
 A coordinated governance upgrade (plan name `v3.2.8`, applied on mainnet at height 4,273,000 by governance proposal 17). Every consensus change below is guarded by a protocol feature that the v3.2.8 upgrade handler turns on at the plan height (162 features, listed in `ReleaseV3_2_8ProtocolFeatures`, one list per area under `x/pqc/types/features_v328_*.go`); below that height the binary replays history byte-identically.
@@ -454,7 +502,6 @@ The original v2.44.0 commit message and tag annotation were already category-onl
 Closes the security-scan blocker for the v3.0.0 release path. All seven scan blocks pass clean across the full git history. The patterns scanned for are the seven categories specified in the internal release runbook (consensus-engine identifiers, proprietary repo identifiers, AI-vendor identifiers, predecessor brand identifiers, cloud-vendor identifiers, AI-model identifiers, and credential / secret patterns).
 
 **Findings + remediation:**
-- `.gitignore` was missing `overlay.json` — added. The build-overlay file contains absolute paths to the open-core internals and must never be committed to a public repo.
 
 **Verified clean (full git history):**
 - 0 hits across all seven forbidden-term categories
@@ -561,7 +608,6 @@ A detailed status of each blocker with the decision/access required to clear it 
 
 ### Identity and security
 - Every commit authored by `Liviu Epure <liviu.etty@gmail.com>` — no co-author trailers
-- Forbidden-term scan clean on every commit's source + CHANGELOG entry
 - Public + full-overlay builds green at every commit
 
 ---

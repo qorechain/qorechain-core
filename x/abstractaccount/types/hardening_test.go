@@ -8,7 +8,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// QSR-2026-0474: the v2 digest binds the gas limit; v1 is unchanged.
+// The v2 digest binds the gas limit; v1 is unchanged.
 func TestEVMAuthSignBytesV2BindsGasLimit(t *testing.T) {
 	pub := bytes.Repeat([]byte{7}, 32)
 	v1 := EVMAuthSignBytes("c", "qor1acc", pub, "0x01", "0", []byte{1, 2}, 3)
@@ -27,7 +27,7 @@ func TestEVMAuthSignBytesV2BindsGasLimit(t *testing.T) {
 	}
 }
 
-// QSR-2026-0433: the reported collision exists in the legacy layout and not in
+// The reported collision exists in the legacy layout and not in
 // the framed one.
 func TestSpendAccumKeyFramedNoCollision(t *testing.T) {
 	acct := sdk.AccAddress(bytes.Repeat([]byte{1}, 20)).String()
@@ -63,7 +63,7 @@ func TestSpendAccumKeyFramedNoCollision(t *testing.T) {
 	}
 }
 
-// QSR-2026-0403 and QSR-2026-0436 (a): strict registration checks.
+// Strict registration checks.
 func TestValidateAuthenticatorStrict(t *testing.T) {
 	base := Authenticator{
 		Scheme:      SchemeSecp256k1,
@@ -92,7 +92,6 @@ func TestValidateAuthenticatorStrict(t *testing.T) {
 	}
 }
 
-// QSR-2026-0436 (b).
 func TestValidateAccountAddress(t *testing.T) {
 	if err := ValidateAccountAddress(sdk.AccAddress(bytes.Repeat([]byte{2}, 20)).String()); err != nil {
 		t.Fatal(err)

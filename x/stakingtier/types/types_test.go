@@ -206,9 +206,9 @@ func testGenesis(t *testing.T) GenesisState {
 	gs.NextLockID = 3
 	gs.Locks = []Lock{
 		{ID: 1, Delegator: del.String(), Validator: val.String(), Shares: math.LegacyNewDec(1000), Months: 6,
-			TierBonusBps: 300, StartHeight: 10, StartTime: 1_800_000_000, EndTime: 1_815_000_000, Accrued: math.NewInt(7)},
+			TierBonusBps: 300, StartHeight: 10, StartTime: 1_800_000_000, EndTime: LockEnd(time.Unix(1_800_000_000, 0), 6).Unix(), Accrued: math.NewInt(7)},
 		{ID: 2, Delegator: del.String(), Validator: val.String(), Shares: math.LegacyNewDec(5), Months: 3,
-			TierBonusBps: 150, StartHeight: 11, StartTime: 1_800_000_100, EndTime: 1_808_000_000, Accrued: math.NewInt(3), Released: true},
+			TierBonusBps: 150, StartHeight: 11, StartTime: 1_800_000_100, EndTime: LockEnd(time.Unix(1_800_000_100, 0), 3).Unix(), Accrued: math.NewInt(3), Released: true},
 	}
 	gs.Claimable = []Claimable{{Address: del.String(), Amount: math.NewInt(90)}}
 	gs.Pool.Outstanding = math.NewInt(100)
@@ -256,6 +256,12 @@ func TestGenesisValidateAndRoundTrip(t *testing.T) {
 		"zero claimable":       func(g *GenesisState) { g.Claimable[0].Amount = math.ZeroInt() },
 		"negative pool amount": func(g *GenesisState) { g.Pool.TotalPaid = math.NewInt(-1) },
 		"bad params":           func(g *GenesisState) { g.Params.MaxTotalAPYBps = 0 },
+		// The end is the term's calendar months after the start.
+		"end off the term":   func(g *GenesisState) { g.Locks[0].EndTime++ },
+		"term of other lock": func(g *GenesisState) { g.Locks[0].Months = 3 },
+		"pending, no round": func(g *GenesisState) {
+			g.SettlePending = []SettlePending{{LockID: 1, Owed: math.NewInt(1)}}
+		},
 	}
 	for name, mutate := range bad {
 		g := testGenesis(t)
@@ -276,7 +282,7 @@ func TestGenesisValidateAndRoundTrip(t *testing.T) {
 	val := sdk.ValAddress(bytes.Repeat([]byte{2}, 20)).String()
 	for i := 1; i <= MaxLocksPerDelegator+1; i++ {
 		g.Locks = append(g.Locks, Lock{ID: uint64(i), Delegator: del, Validator: val, Shares: math.LegacyOneDec(),
-			Months: 3, TierBonusBps: 150, StartTime: 1, EndTime: 2, Accrued: math.ZeroInt()})
+			Months: 3, TierBonusBps: 150, StartTime: 1, EndTime: LockEnd(time.Unix(1, 0), 3).Unix(), Accrued: math.ZeroInt()})
 	}
 	g.NextLockID = uint64(MaxLocksPerDelegator + 2)
 	g.Pool.LockCount = uint64(MaxLocksPerDelegator + 1)

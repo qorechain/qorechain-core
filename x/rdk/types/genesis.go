@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"cosmossdk.io/math"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // Params holds module-level parameters for the RDK module.
@@ -70,7 +71,7 @@ const (
 	// longest challenge window (MaxChallengeWindowSec, 30 days) counted at
 	// 1 s blocks, 25.92M blocks (300 days at 1 s). Every window in force is
 	// covered with room to spare, and height + retention, the expiry the
-	// keeper stores as an int64, cannot overflow (confirmation review 2, I3).
+	// keeper stores as an int64, cannot overflow.
 	MaxPostedDataRetentionBlocks uint64 = 10 * MaxChallengeWindowSec
 	// MinBillablePostBytes is what a post is billed and counted at least,
 	// so many tiny posts cannot fill the commitment store cheaply.
@@ -311,11 +312,26 @@ func (gs GenesisState) Validate() error {
 		return fmt.Errorf("max batches per block must be positive")
 	}
 	rollups := make(map[string]bool, len(gs.Rollups))
+	escrowFigure := make(map[string]uint64, len(gs.Rollups))
 	for i, r := range gs.Rollups {
 		if err := r.Validate(); err != nil {
 			return fmt.Errorf("rollup %d: %w", i, err)
 		}
+		// One record per rollup: a second record under the same id would
+		// overwrite the first on import, and the ledger checks below would
+		// be read against the wrong one.
+		if rollups[r.RollupID] {
+			return fmt.Errorf("rollup %d: duplicate rollup id %q", i, r.RollupID)
+		}
+		// The creator is the account a stop refunds; creation parses it.
+		if _, err := sdk.AccAddressFromBech32(r.Creator); err != nil {
+			return fmt.Errorf("rollup %d (%s): invalid creator %q: %w", i, r.RollupID, r.Creator, err)
+		}
+		if r.EscrowAmount < 0 {
+			return fmt.Errorf("rollup %d (%s): escrow_amount %d is negative", i, r.RollupID, r.EscrowAmount)
+		}
 		rollups[r.RollupID] = true
+		escrowFigure[r.RollupID] = rollupEscrowFigure(r)
 	}
 	seen := make(map[string]bool, len(gs.EscrowLedger))
 	for i, e := range gs.EscrowLedger {
@@ -326,6 +342,14 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("escrow ledger entry %d: duplicate rollup %q", i, e.RollupID)
 		}
 		seen[e.RollupID] = true
+		// A ledger is credited once, with what the rollup escrowed at
+		// creation, and only ever debited after that. It can therefore never
+		// hold more than the rollup's escrow figure; a larger entry would let
+		// the rollup's withdrawals spend other rollups' stakes.
+		if e.Amount > escrowFigure[e.RollupID] {
+			return fmt.Errorf("escrow ledger entry %d: rollup %q holds %d, above what it escrowed (%d)",
+				i, e.RollupID, e.Amount, escrowFigure[e.RollupID])
+		}
 	}
 	if err := gs.Params.validatePostedData(); err != nil {
 		return err
@@ -394,4 +418,21 @@ func checkAcc(acc []byte) error {
 		return fmt.Errorf("accumulator is %d bytes, want 32 or empty", len(acc))
 	}
 	return nil
+}
+
+// rollupEscrowFigure is the most a rollup's escrow ledger can hold: what it
+// escrowed at creation (EscrowAmount), or its stake for a record written
+// before the creation burn was enforced (EscrowAmount 0, escrowed in full;
+// such a ledger was backfilled with at most the stake, and a fraud-proof
+// reward lowers both by the same amount). The stake itself is not an upper
+// bound of EscrowAmount: a fraud-proof reward lowers the stake but never the
+// escrow figure.
+func rollupEscrowFigure(r RollupConfig) uint64 {
+	if r.EscrowAmount > 0 {
+		return uint64(r.EscrowAmount)
+	}
+	if r.StakeAmount > 0 {
+		return uint64(r.StakeAmount)
+	}
+	return 0
 }

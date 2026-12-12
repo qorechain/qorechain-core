@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,7 +20,8 @@ func addr32(seed string) string {
 	return sdk.AccAddress(b).String()
 }
 
-var gov = sdk.AccAddress([]byte("governance-module-ac")).String()
+// Rendered at test time, after TestMain set the prefix (main_test.go).
+func govAddr() string { return sdk.AccAddress([]byte("governance-module-ac")).String() }
 
 func lookupOf(m map[string]types.BridgeContractState) types.BridgeContractLookup {
 	return func(c string) types.BridgeContractState { return m[c] }
@@ -70,15 +72,15 @@ func TestValidateBridgePins(t *testing.T) {
 	look := lookupOf(map[string]types.BridgeContractState{
 		eoa:  {Found: true, CodeID: 5, Admin: addr32("someone"), HistoryLen: 3},
 		none: {Found: true, CodeID: 6, HistoryLen: 1},
-		govd: {Found: true, CodeID: 7, Admin: gov, HistoryLen: 1},
+		govd: {Found: true, CodeID: 7, Admin: govAddr(), HistoryLen: 1},
 	})
 	p := types.DefaultParams()
 	p.BridgeAllowedTargets = []string{"cosmwasm:" + none, "cosmwasm:" + govd}
-	if err := p.ValidateBridgePins(look, gov); err != nil {
+	if err := p.ValidateBridgePins(look, govAddr()); err != nil {
 		t.Fatalf("governed targets refused: %v", err)
 	}
 	p.BridgeAllowedTargets = append(p.BridgeAllowedTargets, "cosmwasm:"+eoa)
-	if err := p.ValidateBridgePins(look, gov); err == nil || !strings.Contains(err.Error(), "admin") {
+	if err := p.ValidateBridgePins(look, govAddr()); err == nil || !strings.Contains(err.Error(), "admin") {
 		t.Fatalf("an unpinned account-administered target: %v", err)
 	}
 	for name, pin := range map[string]types.BridgeTargetPin{
@@ -86,16 +88,16 @@ func TestValidateBridgePins(t *testing.T) {
 		"other history": {Target: "cosmwasm:" + eoa, CodeID: 5, HistoryLen: 1},
 	} {
 		p.BridgeTargetPins = []types.BridgeTargetPin{pin}
-		if err := p.ValidateBridgePins(look, gov); err == nil {
+		if err := p.ValidateBridgePins(look, govAddr()); err == nil {
 			t.Fatalf("%s: a pin that does not match the contract was accepted", name)
 		}
 	}
 	p.BridgeTargetPins = []types.BridgeTargetPin{{Target: "cosmwasm:" + eoa, CodeID: 5, HistoryLen: 3}}
-	if err := p.ValidateBridgePins(look, gov); err != nil {
+	if err := p.ValidateBridgePins(look, govAddr()); err != nil {
 		t.Fatalf("a correctly pinned target: %v", err)
 	}
 	p.BridgeAllowedTargets = append(p.BridgeAllowedTargets, "cosmwasm:"+ghost)
-	if err := p.ValidateBridgePins(look, gov); err == nil {
+	if err := p.ValidateBridgePins(look, govAddr()); err == nil {
 		t.Fatal("a target naming no contract was accepted")
 	}
 }
@@ -116,19 +118,19 @@ func TestCheckBridgeTargetCode(t *testing.T) {
 		"migrated away and back": {types.BridgeContractState{Found: true, CodeID: 5, Admin: x, HistoryLen: 3}, false},
 		"gone":                   {types.BridgeContractState{}, false},
 	} {
-		err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, tc.st, gov)
+		err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, tc.st, govAddr())
 		if (err == nil) != tc.ok {
 			t.Errorf("pinned, %s: %v", name, err)
 		}
 	}
 	p.BridgeTargetPins = nil
-	for admin, ok := range map[string]bool{"": true, gov: true, x: false} {
-		err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, types.BridgeContractState{Found: true, CodeID: 9, Admin: admin, HistoryLen: 4}, gov)
+	for admin, ok := range map[string]bool{"": true, govAddr(): true, x: false} {
+		err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, types.BridgeContractState{Found: true, CodeID: 9, Admin: admin, HistoryLen: 4}, govAddr())
 		if (err == nil) != ok {
 			t.Fatalf("unpinned, admin %q: %v", admin, err)
 		}
 	}
-	if err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, types.BridgeContractState{}, gov); err == nil {
+	if err := p.CheckBridgeTargetCode(types.VMTypeCosmWasm, c, types.BridgeContractState{}, govAddr()); err == nil {
 		t.Fatal("unpinned, naming no contract: called")
 	}
 }
@@ -168,7 +170,7 @@ func TestPinBridgeTargets(t *testing.T) {
 		t.Fatalf("pins %+v", got.BridgeTargetPins)
 	}
 	for _, pin := range got.BridgeTargetPins {
-		if want[pin.Target] != pin {
+		if !reflect.DeepEqual(want[pin.Target], pin) {
 			t.Fatalf("pin %+v", pin)
 		}
 	}

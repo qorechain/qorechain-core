@@ -1,5 +1,3 @@
-//go:build full
-
 package cli
 
 import (

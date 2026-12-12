@@ -1,5 +1,3 @@
-//go:build full
-
 package cli
 
 import (
@@ -11,7 +9,10 @@ import (
 
 func TestAutoSignBytes(t *testing.T) {
 	noPlans := func(string) (int64, error) { return 0, nil }
-	failPlans := func(string) (int64, error) { t.Fatal("applied_plan asked although the features answered"); return 0, nil }
+	failPlans := func(string) (int64, error) {
+		t.Fatal("applied_plan asked although the features answered")
+		return 0, nil
+	}
 	features := func(fs ...*types.ProtocolFeatureStatus) func() ([]*types.ProtocolFeatureStatus, error) {
 		return func() ([]*types.ProtocolFeatureStatus, error) { return fs, nil }
 	}

@@ -55,7 +55,7 @@ func SpendAccumIntKey(account string, scope []byte, denom string, dayUnix int64)
 const SpendAccumFramedTag = 0x00
 
 // SpendAccumKeyFramed builds the daily-spend key for (account, scope, denom,
-// UTC day) with every variable-length part length-prefixed (QSR-2026-0433):
+// UTC day) with every variable-length part length-prefixed:
 //
 //	prefix | 0x00 | uvarint(len account) | account | uvarint(len scope) | scope |
 //	uvarint(len denom) | denom | day(8)

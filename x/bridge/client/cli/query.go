@@ -25,6 +25,7 @@ func GetQueryCmd() *cobra.Command {
 		cmdOperations(),
 		cmdOperation(),
 	)
+	cmd.AddCommand(qcbQueryCommands()...)
 	return cmd
 }
 

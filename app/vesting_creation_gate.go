@@ -15,12 +15,12 @@ import (
 	pqctypes "github.com/qorechain/qorechain-core/x/pqc/types"
 )
 
-// QSR-2026-0402. The stock vesting handlers let any funded sender turn any
+// The stock vesting handlers let any funded sender turn any
 // address that does not exist yet into a vesting or permanently locked account,
 // with a schedule the sender picks. The account type is permanent: the owner's
 // later delegations cost more gas, and the vesting account the owner was meant
 // to receive there can never be created (code 18, "already exists"). The
-// authz-nested form has been refused since QSR-2026-0195; the direct form, and
+// authz-nested form has been refused since ; the direct form, and
 // the forms dispatched by x/group or a contract, reach the stock handler.
 //
 // From the vesting-create-self-only switch the vesting message server (patched

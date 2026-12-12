@@ -2,6 +2,10 @@ package keeper
 
 import (
 	"context"
+	"encoding/json"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -46,5 +50,25 @@ func (q queryServer) Config(goCtx context.Context, _ *types.QueryConfigRequest) 
 		QdrwXqoreMultiplier:  c.QDRWConfig.XQOREMultiplier,
 		QdrwRepMinMultiplier: c.QDRWConfig.RepMinMultiplier,
 		QdrwRepMaxMultiplier: c.QDRWConfig.RepMaxMultiplier,
+	}, nil
+}
+
+// PoolClassification returns the consensus pool a validator is assigned to,
+// read from the stored classification (both builds).
+func (q queryServer) PoolClassification(goCtx context.Context, req *types.QueryPoolClassificationRequest) (*types.QueryPoolClassificationResponse, error) {
+	if req == nil || req.Validator == "" {
+		return nil, status.Error(codes.InvalidArgument, "validator is required")
+	}
+	ctx := sdk.UnwrapSDKContext(goCtx)
+	bz := ctx.KVStore(q.keeper.storeKey).Get(types.PoolClassificationKey(req.Validator))
+	if bz == nil {
+		return &types.QueryPoolClassificationResponse{Validator: req.Validator}, nil
+	}
+	var pc types.PoolClassification
+	if err := json.Unmarshal(bz, &pc); err != nil {
+		return nil, status.Errorf(codes.Internal, "stored pool classification: %v", err)
+	}
+	return &types.QueryPoolClassificationResponse{
+		Found: true, Validator: pc.ValidatorAddr, Pool: pc.Pool.String(), AssignedAt: pc.AssignedAt,
 	}, nil
 }

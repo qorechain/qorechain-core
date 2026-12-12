@@ -21,7 +21,7 @@ import (
 // matches. eth_sendRawTransaction already refuses it (json-rpc
 // allow-unprotected-txs is off), but the same bytes wrapped as a Cosmos
 // transaction reached the EVM lane of the ante handler, where nothing checked
-// replay protection (QSR-2026-0052).
+// replay protection.
 //
 // It has two phases.
 //

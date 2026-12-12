@@ -1,0 +1,521 @@
+syntax = "proto3";
+package qorechain.bridge.v1;
+
+option go_package = "github.com/qorechain/qorechain-core/x/bridge/types";
+
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+// QoreChain Bridge (QCB) v3.2.9. Everything in this file is used only from the
+// qcb-* protocol switches (x/pqc/types/features_v329_qcb.go). The wire formats
+// the counterparty contracts and the attestor service use are specified in
+// implemented in qcb_wire.go.
+
+// QCBParams are the module-wide QCB parameters. Governance only.
+message QCBParams {
+  // require_pqc_submitter refuses every QCB message (and every legacy bridge
+  // message) whose signer is not a verified post-quantum outer signer.
+  bool require_pqc_submitter = 1;
+  // timelock_secs is how long a bridge-admin route or asset change waits.
+  uint64 timelock_secs = 2;
+  // challenge_period_secs is how long a deposit above its asset's
+  // large_deposit_threshold waits after its quorum before it is minted.
+  uint64 challenge_period_secs = 3;
+  // withdraw_expiry_secs is added to the block time to make a withdrawal's
+  // expiry; the vault refuses execution after it.
+  uint64 withdraw_expiry_secs = 4;
+  // refund_grace_secs must pass after expiry before an EXPIRED refund.
+  uint64 refund_grace_secs = 5;
+  // max_queue_per_block bounds the end-block work.
+  uint32 max_queue_per_block = 6;
+  // fee_collector receives withdrawal fees (bech32). Empty keeps them in the
+  // bridge module account, tracked per asset.
+  string fee_collector = 7;
+  // outbound_enabled opens the withdrawal path at all: mainnet is deposits-first in v3.2.9 (refused there), diana on.
+  bool outbound_enabled = 8;
+  // wqor_enabled allows qor_native assets (native QOR escrowed here, wQOR
+  // minted by the counterparty vault). Diana only in v3.2.9.
+  bool wqor_enabled = 9;
+  // fee_burn_bps is the share of each withdrawal fee that is burned
+  // (basis points, 0..10000).
+  uint32 fee_burn_bps = 10;
+  // Per-account rate limits (design 4.5): withdrawals one account may
+  // request in one block, and deposit records one attestor may create in one
+  // block (later attestations of an existing record are not limited).
+  uint32 max_withdrawals_per_account_per_block = 11;
+  uint32 max_new_deposits_per_attestor_per_block = 12;
+  // Deposit votes of an id that reach no quorum are dropped after this TTL,
+  // and one attestor may have at most max_open_votes_per_attestor votes on
+  // ids without a record.
+  uint64 deposit_vote_ttl_secs = 13;
+  uint32 max_open_votes_per_attestor = 14;
+}
+
+// QCBCommitteeMember is one classical release signer of a route.
+message QCBCommitteeMember {
+  // account is the member's QoreChain account; it sends MsgQCBReleaseSignature.
+  string account = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // key is hex: a 20-byte Ethereum address (evm routes) or a 32-byte ed25519
+  // public key (svm routes).
+  string key = 2;
+  // pq_key is hex: the member's 32-byte SLH-DSA-SHA2-128s public key
+  // (FIPS 205), verified by the vaults on the outbound path.
+  string pq_key = 3;
+}
+
+// QCBRoute is the configuration of one counterparty route.
+message QCBRoute {
+  string route = 1;                    // "ethereum" | "base" | "bsc" | "solana"
+  string kind = 2;                     // "evm" | "svm"
+  uint64 counterparty_chain_id = 3;    // QCB-WIRE-SPEC 1.2
+  string vault = 4;                    // hex32, QCB-WIRE-SPEC 1.3
+  string status = 5;                   // "pending" | "active" | "paused"
+  bool deposits_open = 6;
+  bool withdrawals_open = 7;
+  string verifier = 8;                 // only "pqc_committee" in v3.2.9
+  uint32 attestation_threshold = 9;    // ML-DSA-87 attestations per decision
+  uint32 min_attestors = 10;           // registered attestors required to activate
+  repeated QCBCommitteeMember committee = 11 [(gogoproto.nullable) = false];
+  uint32 committee_threshold = 12;     // classical signatures the vault requires
+  repeated string guardians = 13;      // bech32 accounts with pause and challenge rights
+  uint64 next_withdrawal_nonce = 14;   // state, not settable by a change
+  uint32 pq_committee_threshold = 15;  // SLH-DSA signatures the vault requires
+  // committee_epoch counts the changes of committee, committee_threshold and
+  // pq_committee_threshold (state, not settable by a change). Every change
+  // archives the configuration it replaces as a QCBCommitteeEpoch, so the
+  // fee rule reads the committee as it stood at a withdrawal's expiry, and a
+  // signature replaced after a key rotation stays served under the epoch it
+  // was made in.
+  uint64 committee_epoch = 16;
+  // vault_reserved_recipients (hex32, at most 8) are addresses of the
+  // vault's own accounts on the destination chain that it refuses as a
+  // release recipient (Solana the [b"authority"] and
+  // [b"sol_vault"] PDAs; EVM needs none beyond the vault itself).
+  // MsgQCBWithdraw refuses them and always refuses the route's vault.
+  repeated string vault_reserved_recipients = 17;
+}
+
+// QCBCommitteeEpoch is a route's committee configuration that a later change
+// replaced, kept so decisions taken after the change can read the
+// configuration that was in force at an earlier time.
+message QCBCommitteeEpoch {
+  string route = 1;
+  uint64 epoch = 2;
+  repeated QCBCommitteeMember committee = 3 [(gogoproto.nullable) = false];
+  uint32 committee_threshold = 4;
+  uint32 pq_committee_threshold = 5;
+  // until is the block time (unix) of the change that replaced it: the
+  // configuration was in force strictly before it.
+  int64 until = 6;
+}
+
+// QCBAsset is one token of one route. All amounts are base units of the
+// source token; "0" for a cap means no transfer is allowed (fail closed).
+message QCBAsset {
+  string route = 1;
+  string token = 2;                    // hex32; bytes32(0) is the native coin
+  string symbol = 3;
+  uint32 decimals = 4;
+  bool enabled = 5;
+  string min_withdraw = 6;
+  string withdraw_fee = 7;
+  string max_per_transfer_in = 8;
+  string max_per_transfer_out = 9;
+  string daily_in = 10;
+  string daily_out = 11;
+  string max_minted = 12;
+  string large_deposit_threshold = 13;
+  // qor_native marks wQOR: the counterparty token is wQOR minted by the
+  // vault, and the QoreChain side is native QOR held in escrow here. Its
+  // minted counter is the QOR escrowed, and max_minted is the hard cap.
+  bool qor_native = 14;
+  // vault_min_release is the counterparty vault's own minimum release for
+  // this token (EVM TokenConfig.minRelease, Solana AssetParams.min_release).
+  // QoreChain refuses a min_withdraw below it, so a withdrawal the vault
+  // would refuse for its size cannot be made.
+  string vault_min_release = 15;
+  // vault_max_per_transfer_out and vault_daily_out are the counterparty
+  // vault's own per-release and rolling daily release caps for this token
+  // (EVM TokenConfig.maxPerTransferOut and dailyOutCap, Solana AssetParams
+  // max_per_transfer_out and daily_out_cap). When declared, QoreChain's
+  // max_per_transfer_out and daily_out may not exceed them, so a withdrawal
+  // the vault would refuse for its size is refused here up front. Empty: not declared.
+  string vault_max_per_transfer_out = 16;
+  string vault_daily_out = 17;
+}
+
+// QCBAssetState is the accounting of one asset.
+message QCBAssetState {
+  string minted = 1;                   // wrapped supply this route minted and has not burned
+  string escrowed_out = 2;             // withdrawals requested and not final (amount + fee)
+  string fees_accrued = 3;             // fees kept in the module account
+  string day_in = 4;
+  string day_out = 5;
+  int64 day_start = 6;                 // unused from rev 4 (was the fixed window start)
+  // Rolling 24 h windows (spec 3.5; no 2x across a reset): a ring of 25
+  // hourly sub-buckets per direction, indexed by unix_hour % 25; hour_head is
+  // the last hour written. The cap applies to the sum of all 25 buckets, the
+  // current hour plus the 24 before it, so no 24 h interval can exceed it
+  // (never looser than exact, at most one sub-bucket stricter). day_in and
+  // day_out mirror the sums for queries.
+  repeated string in_hours = 7;
+  repeated string out_hours = 8;
+  int64 hour_head = 9;
+}
+
+// QCBAttestationRecord is one verified ML-DSA-87 attestation.
+message QCBAttestationRecord {
+  string attestor = 1;
+  uint32 kind = 2;
+  bytes body = 3;
+  bytes pqc_signature = 4 [(gogoproto.customname) = "PQCSignature"];
+  int64 height = 5;
+  // pqc_signature_sha256 replaces pqc_signature in stored records from
+  // v3.2.9: the signature was verified when the attestation was accepted,
+  // the full bytes stay in the transaction, and storing 4627 bytes per
+  // attestor made every later attestation pay for all earlier ones.
+  bytes pqc_signature_sha256 = 6 [(gogoproto.customname) = "PQCSignatureSHA256"];
+}
+
+// QCBDepositData is what a deposit attestation carries.
+message QCBDepositData {
+  uint64 nonce = 1;
+  string token = 2;                    // hex32
+  string recipient = 3;                // hex32, a 20-byte QoreChain account left-padded
+  string amount = 4;                   // base units
+  string src_tx_ref = 5;               // hex, 32 bytes (EVM) or 64 bytes (Solana)
+}
+
+// QCBDeposit is the record of one inbound deposit, keyed by its deposit id.
+message QCBDeposit {
+  string id = 1;                       // hex32 deposit id
+  string route = 2;
+  uint64 src_chain_id = 3;
+  string vault = 4;
+  QCBDepositData data = 5 [(gogoproto.nullable) = false];
+  string digest = 6;                   // hex32 deposit digest
+  string status = 7;                   // pending | attested | challenged | minted | rejected
+  repeated QCBAttestationRecord attestations = 8 [(gogoproto.nullable) = false];
+  int64 ready_at = 9;                  // unix seconds; end of the challenge window
+  int64 created_height = 10;
+  string denom = 11;
+  // proven is set when the route requires a source-chain proof (ethereum:
+  // the light client) and MsgQCBProveDeposit verified it. Minting needs it.
+  bool proven = 12;
+}
+
+// QCBReleaseSig is one classical committee signature for a withdrawal.
+message QCBReleaseSig {
+  string signer = 1;
+  string key = 2;
+  bytes signature = 3;
+  bytes pq_signature = 4 [(gogoproto.customname) = "PQSignature"];
+  // In the withdrawal record only the SHA-256 of the SLH-DSA signature is
+  // kept; the signature itself is stored under its own
+  // key until the record is final and served by the withdrawal query.
+  bytes pq_signature_sha256 = 5 [(gogoproto.customname) = "PQSignatureSHA256"];
+  // pq_key is the member's SLH-DSA key the signature was verified against.
+  // A signature counts towards "signed" only while its signer is on the
+  // committee with this key and key.
+  string pq_key = 6;
+  // committee_epoch is the route's committee_epoch when the signature was
+  // accepted.
+  uint64 committee_epoch = 7;
+}
+
+// QCBWithdrawal is the record of one outbound withdrawal, keyed by its digest.
+message QCBWithdrawal {
+  string id = 1;                       // hex32 withdrawal digest
+  string route = 2;
+  uint64 dst_chain_id = 3;
+  string vault = 4;
+  uint64 nonce = 5;
+  string token = 6;
+  string recipient = 7;
+  string amount = 8;
+  string fee = 9;
+  uint64 expiry = 10;
+  string sender = 11;
+  string denom = 12;
+  string status = 13;                  // pending | authorized | signed | executed | refunded
+  repeated QCBAttestationRecord attestations = 14 [(gogoproto.nullable) = false];
+  repeated QCBReleaseSig release_sigs = 15 [(gogoproto.nullable) = false];
+  int64 created_height = 16;
+  string dst_tx_ref_hash = 17;
+  // cancel_requested: the sender (while pending) or a guardian asked to
+  // cancel; release signatures and authorisations are then refused and a
+  // "cancelled" refund becomes possible.
+  bool cancel_requested = 18;
+  // not_released_proven: on the ethereum route, a light-client storage proof
+  // showed the vault never released this digest.
+  bool not_released_proven = 19;
+  // created_at is the block time (unix) of the request: the hour its
+  // daily-out allowance was counted in.
+  int64 created_at = 20;
+  // cancel_by_guardian: the cancellation was requested by a guardian, not
+  // the sender; only then is the fee refunded too.
+  bool cancel_by_guardian = 21;
+  // cancel_after_authorize: the cancellation was requested once the record
+  // was authorized, when committee signatures may already exist outside
+  // QoreChain (in failed transactions); the refund then waits for expiry
+  // plus grace whatever the reason.
+  bool cancel_after_authorize = 22;
+  // vault_cancel_proven: on the ethereum route, the release-state proof
+  // showed the vault's guardian cancelled the release (state 3): a
+  // bridge-side stop, so a refund returns the fee.
+  bool vault_cancel_proven = 23;
+}
+
+// QCBPendingChange is a bridge-admin route or asset change waiting for its
+// timelock.
+message QCBPendingChange {
+  uint64 id = 1;
+  string kind = 2;                     // "route" | "asset"
+  QCBRoute route = 3;
+  QCBAsset asset = 4;
+  string proposer = 5;
+  int64 ready_at = 6;                  // unix seconds
+  // The route or asset as it was when the change was queued. At apply only
+  // the fields the change modifies are written, and only those still equal
+  // to their base: a later guardian or governance change wins.
+  QCBRoute base_route = 7;
+  QCBAsset base_asset = 8;
+}
+
+// MsgQCBAttest is an attestor's ML-DSA-87 attestation (QCB-WIRE-SPEC 4).
+message MsgQCBAttest {
+  option (cosmos.msg.v1.signer) = "attestor";
+  string attestor = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint32 kind = 2;                     // 1 deposit, 2 authorize, 3 executed, 4 not executed
+  string route = 3;
+  string subject = 4;                  // hex32: deposit id or withdrawal digest
+  QCBDepositData deposit = 5;          // kind 1 only
+  string dst_tx_ref = 6;               // kind 3 only, hex
+  uint32 reason = 7;                   // kind 4 only: 1 expired, 2 cancelled
+  bytes pqc_signature = 8 [(gogoproto.customname) = "PQCSignature"];
+}
+message MsgQCBAttestResponse {}
+
+// MsgQCBWithdraw escrows wrapped tokens and records a withdrawal.
+message MsgQCBWithdraw {
+  option (cosmos.msg.v1.signer) = "sender";
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string token = 3;                    // hex32
+  string recipient = 4;                // hex32
+  string amount = 5;                   // released amount, fee excluded
+}
+message MsgQCBWithdrawResponse {
+  string withdrawal_id = 1;
+  uint64 nonce = 2;
+}
+
+// MsgQCBReleaseSignature publishes a committee member's classical signature
+// over an authorized withdrawal digest.
+message MsgQCBReleaseSignature {
+  option (cosmos.msg.v1.signer) = "signer";
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string subject = 2;                  // hex32 withdrawal digest
+  bytes signature = 3;                 // 65 bytes secp256k1 r||s||v or 64 bytes ed25519
+  // pq_signature is the member's SLH-DSA-SHA2-128s signature (7856 bytes,
+  // pure, empty context) over the same 32-byte digest.
+  bytes pq_signature = 4 [(gogoproto.customname) = "PQSignature"];
+}
+message MsgQCBReleaseSignatureResponse {}
+
+// MsgQCBSetRoute sets a route config: instantly from governance, after the
+// timelock from the bridge admin (pure closing or pausing is instant).
+message MsgQCBSetRoute {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  QCBRoute route = 2 [(gogoproto.nullable) = false];
+}
+message MsgQCBSetRouteResponse {
+  uint64 change_id = 1;                // 0 when applied at once
+}
+
+// MsgQCBSetAsset sets an asset: instantly from governance, after the timelock
+// from the bridge admin (a pure tightening is instant).
+message MsgQCBSetAsset {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  QCBAsset asset = 2 [(gogoproto.nullable) = false];
+}
+message MsgQCBSetAssetResponse {
+  uint64 change_id = 1;
+}
+
+// MsgQCBSetParams sets the QCB params. Governance only.
+message MsgQCBSetParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  QCBParams params = 2 [(gogoproto.nullable) = false];
+}
+message MsgQCBSetParamsResponse {}
+
+// MsgQCBCancelPendingChange cancels a queued admin change. Governance, the
+// bridge admin or a guardian of the change's route.
+message MsgQCBCancelPendingChange {
+  option (cosmos.msg.v1.signer) = "signer";
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 change_id = 2;
+}
+message MsgQCBCancelPendingChangeResponse {}
+
+// MsgQCBGuardianAction is a guardian's pause-only action.
+message MsgQCBGuardianAction {
+  option (cosmos.msg.v1.signer) = "guardian";
+  string guardian = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string action = 3;                   // "pause" | "close_deposits" | "close_withdrawals" | "challenge"
+  string subject = 4;                  // deposit id for "challenge"
+}
+message MsgQCBGuardianActionResponse {}
+
+// MsgQCBResolveChallenge releases (mints) or rejects a challenged deposit.
+// Governance only.
+message MsgQCBResolveChallenge {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string subject = 2;
+  bool approve = 3;
+  // new_recipient (hex32, optional) redirects an undeliverable deposit when
+  // it is approved.
+  string new_recipient = 4;
+}
+message MsgQCBResolveChallengeResponse {}
+
+// MsgQCBProveDeposit proves an existing deposit record against the route's
+// light client (ethereum: QCB-WIRE-SPEC 2.6). Anyone may send it, signed with
+// their post-quantum key.
+message MsgQCBProveDeposit {
+  option (cosmos.msg.v1.signer) = "submitter";
+  string submitter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string subject = 3;                  // hex32 deposit id
+  bytes proof = 4;                     // JSON EthQCBDepositProof
+}
+message MsgQCBProveDepositResponse {}
+
+// MsgQCBEthBootstrap installs (or re-installs, after a stall) the Ethereum
+// light client from a trusted finalized checkpoint. Governance only.
+message MsgQCBEthBootstrap {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  bytes bootstrap = 2;                 // JSON EthLightClientBootstrap
+}
+message MsgQCBEthBootstrapResponse {}
+
+// MsgQCBCancelWithdrawal asks to cancel a withdrawal that no committee member
+// has signed yet. Its sender or a guardian of its route.
+message MsgQCBCancelWithdrawal {
+  option (cosmos.msg.v1.signer) = "signer";
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string subject = 2;                  // hex32 withdrawal digest
+}
+message MsgQCBCancelWithdrawalResponse {}
+
+// MsgQCBProveNotReleased proves, on the ethereum route, that the vault never
+// released a withdrawal (QCB-WIRE-SPEC 3.9). Anyone, PQC-signed.
+message MsgQCBProveNotReleased {
+  option (cosmos.msg.v1.signer) = "submitter";
+  string submitter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string subject = 3;                  // hex32 withdrawal digest
+  bytes proof = 4;                     // JSON EthQCBReleaseStateProof
+}
+message MsgQCBProveNotReleasedResponse {}
+
+// MsgQCBFinaliseDeposit recounts the votes of one deposit payload and
+// creates the record if they reach the quorum now (an attestor licensed
+// again, a threshold lowered). Anyone, PQC-signed.
+message MsgQCBFinaliseDeposit {
+  option (cosmos.msg.v1.signer) = "submitter";
+  string submitter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string subject = 3;                  // hex32 deposit id
+  string digest = 4;                   // hex32 payload digest
+}
+message MsgQCBFinaliseDepositResponse {}
+
+// MsgQCBSweepFees moves an asset's fees_accrued (fees kept in the module
+// while no fee_collector was set, or whose transfer to the collector
+// failed) to the fee collector or to the community pool. Governance only.
+message MsgQCBSweepFees {
+  option (cosmos.msg.v1.signer) = "authority";
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string route = 2;
+  string token = 3;                    // hex32
+  string destination = 4;              // "fee_collector" | "community_pool"
+}
+message MsgQCBSweepFeesResponse {}
+
+// Query views.
+message QueryQCBParamsRequest {}
+message QueryQCBParamsResponse { QCBParams params = 1 [(gogoproto.nullable) = false]; }
+message QueryQCBRoutesRequest {}
+message QueryQCBRoutesResponse { repeated QCBRoute routes = 1 [(gogoproto.nullable) = false]; }
+message QueryQCBAssetsRequest { string route = 1; }
+message QueryQCBAssetsResponse {
+  repeated QCBAsset assets = 1 [(gogoproto.nullable) = false];
+  repeated QCBAssetState states = 2 [(gogoproto.nullable) = false];
+}
+message QueryQCBDepositRequest { string id = 1; }
+message QueryQCBDepositResponse { QCBDeposit deposit = 1; }
+message QueryQCBWithdrawalRequest { string id = 1; }
+message QueryQCBWithdrawalResponse {
+  QCBWithdrawal withdrawal = 1;
+  // The release signatures with their SLH-DSA signatures, while the record
+  // is not final.
+  repeated QCBReleaseSig release_signatures = 2 [(gogoproto.nullable) = false];
+  // The attestors' authorisation (kind 2) attestations with their full
+  // ML-DSA-87 signatures, while the record is not final. A relayer or a
+  // watcher can re-verify each one against the attestor's key.
+  repeated QCBAttestationRecord authorisation_signatures = 3 [(gogoproto.nullable) = false];
+  // Release signatures a member replaced by signing again after a key
+  // rotation, with their SLH-DSA signatures and the committee_epoch each
+  // was made in, while the record is not final: a vault whose own rotation
+  // lags still accepts these.
+  repeated QCBReleaseSig previous_release_signatures = 4 [(gogoproto.nullable) = false];
+}
+// QueryQCBWithdrawalsRequest lists a route's withdrawals in nonce order,
+// from start_nonce, optionally only those with one status. At most limit
+// (default 50, max 200) are returned; next_nonce continues the listing.
+message QueryQCBWithdrawalsRequest {
+  string route = 1;
+  string status = 2;
+  uint64 start_nonce = 3;
+  uint32 limit = 4;
+}
+message QueryQCBWithdrawalsResponse {
+  repeated QCBWithdrawal withdrawals = 1 [(gogoproto.nullable) = false];
+  uint64 next_nonce = 2;               // 0 when the listing is complete
+}
+// QueryQCBEthLightClient shows the Ethereum light client: its finalized
+// header, sync-committee period, whether the next committee is known, its
+// fork schedule, and the finalized headers a proof can name.
+message QueryQCBEthLightClientRequest {}
+message QCBBeaconHeader {
+  uint64 slot = 1;
+  uint64 proposer_index = 2;
+  string parent_root = 3;
+  string state_root = 4;
+  string body_root = 5;
+  // co_signed: the header is confirmed for deposit proofs, that is the
+  // route's attestation threshold of currently authorised attestors
+  // co-signed it (kind 5). co_signers counts those authorised co-signers.
+  // Both are filled for the stored finalized headers only.
+  bool co_signed = 6;
+  uint32 co_signers = 7;
+}
+message QueryQCBEthLightClientResponse {
+  bool bootstrapped = 1;
+  QCBBeaconHeader finalized = 2;
+  uint64 current_period = 3;
+  bool has_next_committee = 4;
+  string schedule_json = 5;
+  repeated QCBBeaconHeader stored_finalized = 6 [(gogoproto.nullable) = false];
+}
+message QueryQCBPendingChangesRequest {}
+message QueryQCBPendingChangesResponse { repeated QCBPendingChange changes = 1 [(gogoproto.nullable) = false]; }

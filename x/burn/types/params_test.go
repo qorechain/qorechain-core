@@ -124,7 +124,7 @@ func TestParams_Validate_RejectsZeroMilestoneAmount(t *testing.T) {
 	}
 }
 
-// TestParams_SharesBoundedIndividually pins QSR-2026-0262: each distribution
+// TestParams_SharesBoundedIndividually checks each distribution
 // share must lie in [0, 1] on its own, not only through the sum.
 func TestParams_SharesBoundedIndividually(t *testing.T) {
 	dec := func(s string) math.LegacyDec { return math.LegacyMustNewDecFromStr(s) }

@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/qorechain/qorechain-core/actions/workflows/build.yml/badge.svg)](https://github.com/qorechain/qorechain-core/actions)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.2.8-green.svg)](https://github.com/qorechain/qorechain-core/releases/tag/v3.2.8)
+[![Version](https://img.shields.io/badge/version-3.2.10-green.svg)](https://github.com/qorechain/qorechain-core/releases/tag/v3.2.10)
 
 QoreChain is the first Layer 1 blockchain with **post-quantum cryptography at genesis**, **AI-native consensus optimization**, a **triple-VM runtime** executing EVM, CosmWasm, and SVM (Solana Virtual Machine) programs on a single chain, **post-quantum authorisation on every lane** including the EVM lane, a **native on-chain AMM** with constant-product and stable-swap pricing, a **complete tokenomics engine** with burn mechanics, governance-boosted staking, and governance-controlled, capped emission, **44 direct cross-chain connections** spanning IBC (with foundation for next-generation IBC v2), EVM, Move, UTXO, Cairo, UNL, SCP, Hashgraph, and account-model ecosystems, a **Rollup Development Kit (RDK)** enabling one-click deployment of application-specific rollups with four settlement paradigms, a **license-gated multi-chain validator bridge** for cross-chain operations across 37 chain configurations, a **light node network** with a bounded, accounted reward pool, and a **unified account identity** where one key holds a single balance and signs across the EVM, Cosmos, and SVM interfaces (`0x…` / `qor1…` / base58). Built on Cosmos SDK v0.53.8 with 20 custom application modules and 48 registered genesis modules.
 
@@ -170,7 +170,7 @@ QoreChain is the only blockchain with **production-ready post-quantum hybrid sig
 - **Domain-tagged, chain-bound sign bytes (v3.2.0)** - Hybrid transaction sign bytes, key-migration preimages and bridge attestations use a v2 form that binds a domain tag and the chain-id. On networks that predate v2, the chain verifies the historical form below the upgrade height and only v2 from it; a chain that starts on v3.2.0 or later verifies v2 from its first block. Clients choose the form by asking `applied_plan` for both `v3.1.98` and `v3.2.0`: v2 applies if either has been applied.
 - **Validated keys** - Key-encapsulation algorithms are refused as authentication keys, key lengths are checked at registration, and from v3.2.2 a registration's classical public key is validated and must belong to the signer.
 - **EVM wallets** - MetaMask-style wallets keep working unmodified inside a post-quantum authorisation window (see above)
-- **Seamless onboarding** - PQC public keys auto-register via TX extension on first use
+- **Explicit onboarding** - an account registers its PQC public key once with a classically signed `MsgRegisterPQCKeyV2`; a key is never registered from a transaction extension
 - **Three-way verification** - The `PQCHybridVerifyDecorator` handles all combinations of classical and PQC signatures
 
 ### On-Chain Reinforcement Learning (PRISM)
@@ -204,7 +204,7 @@ Deploy and execute BPF programs using Solana-compatible tooling. Four native bui
 ## Key Features
 
 - **PQC-Primary Security** - Dilithium-5 signatures + ML-KEM-1024 key exchange, hybrid classical + ML-DSA-87 via TX extensions with domain-tagged, chain-bound sign bytes, SHAKE-256 as the default hash for QoreChain-controlled commitments, algorithm-agile with governance-controlled migration
-- **Hybrid Signature Architecture** - Three enforcement modes (disabled/optional/required, required by default), auto-registration onboarding, three-way ante verification
+- **Hybrid Signature Architecture** - Three enforcement modes (disabled/optional/required, required by default), explicit key registration, three-way ante verification
 - **EVM-Lane Post-Quantum Authorisation** - Bounded authorisation windows opened by a post-quantum signed message, EIP-7702 delegations gated on the account's own post-quantum consent
 - **Native AMM** - Constant-product + stable-swap pricing curves, protocol fee and swap-impact cap, cross-VM swap routing, deterministic integer math
 - **IBC v2 Foundation** - `ChainArchitecture` enum, ICS-27/29/721 handler-hook interfaces, configurable client type per chain
@@ -257,20 +257,23 @@ See [`scripts/devnet/README.md`](scripts/devnet/README.md) for the operator runb
 ### Build from Source
 
 ```bash
-# Prerequisites: Go 1.26.1+, CGO enabled, libqorepqc + libqoresvm (see docs/)
+# Prerequisites: Go 1.26+, a C compiler (CGO), Rust 1.93+, Python 3
 git clone https://github.com/qorechain/qorechain-core.git
 cd qorechain-core
 
-# Build the binary (community build) into ./build/qorechaind
+# Build libqorepqc from pqc/, then the binary (community build)
 make build
-# or: CGO_ENABLED=1 go build -o qorechaind ./cmd/qorechaind/
 
-# Initialize a node
-./qorechaind init my-node --chain-id qorechain-diana
-
-# Start the node
-./qorechaind start
+# Initialize a local node
+./build/qorechaind init my-node --chain-id my-local-1
 ```
+
+The community build refuses to start with the genesis of `qorechain-diana` or
+`qorechain-vladi`:
+some modules are interfaces only in it, so it cannot follow a public network. To
+join one, use the release binary listed in
+`https://download.qore.host/<testnet|mainnet>/latest.json`. What is in this repository
+and what is not is described in [docs/SDK.md](docs/SDK.md#5-building-into-qorechain-custom-modules--the-build-model).
 
 ### Connect to Testnet
 
@@ -303,8 +306,10 @@ RPC / REST / gRPC / EVM-JSON-RPC endpoints.
 
 #### Option A - Docker (node-only compose)
 
-The node image is built locally from the public `Dockerfile`; **no private
-images are pulled.** Provide the network genesis and peers, then start:
+The image is built locally from the public `Dockerfile`, so it is the community
+build: it runs a network of your own and refuses to start with the genesis of
+`qorechain-vladi` or `qorechain-diana`. **To join a public network use Option
+B.** Provide your network's genesis and peers, then start:
 
 ```bash
 git clone https://github.com/qorechain/qorechain-core.git
@@ -312,6 +317,8 @@ cd qorechain-core
 
 GENESIS_URL="https://<network-genesis-url>/genesis.json" \
 SEEDS="<node_id>@<host>:26656,<node_id>@<host>:26656" \
+STATESYNC_RPC="https://<rpc-1>:443,https://<rpc-2>:443" \
+TRUST_HEIGHT=<recent height> TRUST_HASH=<block hash at that height> \
 docker compose -f docker-compose.node.yml up -d --build
 ```
 
@@ -326,10 +333,15 @@ live network (it does not bootstrap a new chain). Configure it with env vars:
 | `CHAIN_ID` | no | `qorechain-diana` | Network chain ID |
 | `MONIKER` | no | `qorechain-node` | Node name |
 | `MIN_GAS_PRICE` | no | `0.001uqor` | Minimum gas price |
+| `STATESYNC_RPC` | yes³ | — | Two trusted RPC servers, `https://a:443,https://b:443` |
+| `TRUST_HEIGHT` / `TRUST_HASH` | yes³ | — | A recent block (height and hash) from a node you trust |
 
 ¹ Or mount the genesis instead of using a URL - uncomment the `./genesis.json`
 volume in `docker-compose.node.yml`. ² At least one of `SEEDS` /
-`PERSISTENT_PEERS`.
+`PERSISTENT_PEERS`. ³ Unless you restore a trusted snapshot of `data/` into the
+volume first: from v3.2.9 a new node joins by state sync or snapshot and cannot
+replay the network from its genesis (docs/RUNNING_TESTNET.md, "Joining an
+existing network").
 
 > Get the current `qorechain-diana` genesis URL and seed/peer list from the
 > QoreChain network page (or your QoreChain contact).
@@ -343,20 +355,23 @@ curl -s localhost:26657/status | jq '.result.sync_info'   # catching_up: false o
 Exposed endpoints: RPC `:26657`, REST `:1317`, gRPC `:9090`,
 EVM JSON-RPC `:8545` (HTTP) / `:8546` (WS).
 
-#### Option B - From source (no Docker)
+#### Option B - The release binary (public networks)
+
+`latest.json` names the current release bundle, its SHA-256, peers and a recent
+state sync trust point. The bundle holds `qorechaind` and the `lib/` folder it
+needs next to it.
 
 ```bash
-# Prerequisites: Go 1.26+, CGO enabled, build-essential
-git clone https://github.com/qorechain/qorechain-core.git
-cd qorechain-core
-CGO_ENABLED=1 go build -tags "netgo ledger" -o qorechaind ./cmd/qorechaind
-
-# Initialize, then join the live network
-./qorechaind init <moniker> --chain-id qorechain-diana
-curl -fsSL "https://<network-genesis-url>/genesis.json" -o ~/.qorechaind/config/genesis.json
-# add seeds / persistent_peers under [p2p] in ~/.qorechaind/config/config.toml
-./qorechaind start --minimum-gas-prices 0.001uqor
+NET=testnet   # or mainnet
+curl -fsSL https://download.qore.host/$NET/latest.json -o latest.json
+URL=$(jq -r .binary.url latest.json)
+curl -fsSLO "$URL"
+echo "$(jq -r .binary.sha256 latest.json)  $(basename "$URL")" | shasum -a 256 -c
+mkdir -p qorechain && tar -xzf "$(basename "$URL")" -C qorechain
 ```
+
+Then follow [docs/RUNNING_TESTNET.md](docs/RUNNING_TESTNET.md#joining-an-existing-network-state-sync-or-snapshot-only)
+to start from state sync.
 
 ## Architecture
 
@@ -663,4 +678,4 @@ license+build flow), see:
 
 Apache 2.0 - see [LICENSE](LICENSE)
 
-Core blockchain protocol is open source. PQC cryptographic libraries and BPF execution engine are distributed as pre-compiled binaries under separate licensing terms.
+Everything in this repository is Apache 2.0, the post-quantum library `libqorepqc` (`pqc/`) included. The modules whose implementation is not here, and the BPF execution engine `libqoresvm`, are distributed as part of the pre-compiled release binary under separate licensing terms.

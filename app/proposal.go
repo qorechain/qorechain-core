@@ -44,8 +44,7 @@ type proposalLimits struct {
 }
 
 // prepareProposalHandler is the SDK default PrepareProposal handler (cosmos-sdk
-// v0.53 baseapp/abci_utils.go) with the fit check moved ahead of verification
-// (QSR-2026-0029).
+// v0.53 baseapp/abci_utils.go) with the fit check moved ahead of verification.
 //
 // The default handler runs the full ante chain, including the ML-DSA-87 FFI
 // verify, on every mempool candidate and only then asks the selector whether

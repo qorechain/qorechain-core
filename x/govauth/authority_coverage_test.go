@@ -26,8 +26,7 @@ import (
 // call path, not merely somewhere in its file.
 //
 // The sweep used to look for the spelling `authority` only, so the bridge's
-// `admin` messages and every licence- or registry-gated role were outside it
-// (QSR-2026-0609). Now EVERY signer of every routable message is classified:
+// `admin` messages and every licence- or registry-gated role were outside it. Now EVERY signer of every routable message is classified:
 //
 //   - privileged by name (privilegedSignerGuards): the handler must reach the
 //     guard named for that signer;
@@ -67,6 +66,11 @@ type roleCheck struct {
 var roleGated = map[string]roleCheck{
 	"bridge/MsgRegisterBridgeValidator": {"HasActiveLicense", "the operator must hold the qcb_bridge or a validator_<chain> licence"},
 	"bridge/MsgBridgeAttestation":       {"GetBridgeValidator", "the attester must be a registered bridge validator"},
+	// QCB v3.2.9.
+	"bridge/MsgQCBAttest":              {"qcbAuthorisedAttestor", "a registered, active bridge validator of the route holding validator_<route>"},
+	"bridge/MsgQCBReleaseSignature":    {"qcbCommitteeMember", "a committee member of the withdrawal's route"},
+	"bridge/MsgQCBCancelPendingChange": {"qcbIsAdmin", "governance, the bridge admin key, or a guardian of the change's route"},
+	"bridge/MsgQCBGuardianAction":      {"qcbIsAdmin", "a guardian of the route (pause, close, challenge only), the bridge admin or governance"},
 }
 
 // userSignerNames are signer spellings that only ever mean "the account acting
@@ -85,6 +89,10 @@ var userRoleMessages = map[string]string{
 	"abstractaccount/MsgExecuteCosmos":         "relayer submits; the account's authenticator signature authorises the action",
 	"amm/MsgCreatePool":                        "any account creates a pool with its own liquidity",
 	"bridge/MsgUpdateEthLightClient":           "permissionless relay; the update is verified against the sync committee",
+	"bridge/MsgQCBProveDeposit":                "permissionless; the proof is verified against the Ethereum light client and must match the attested record",
+	"bridge/MsgQCBProveNotReleased":            "permissionless; the vault's release state is verified against the Ethereum light client",
+	"bridge/MsgQCBFinaliseDeposit":             "permissionless; only recounts votes already verified, against the current attestor set",
+	"bridge/MsgQCBCancelWithdrawal":            "the withdrawal's own sender, or a guardian of its route; the keeper checks it",
 	"lightnode/MsgRegisterLightNode":           "operator registers its own node",
 	"lightnode/MsgHeartbeat":                   "operator of the node; the keeper checks it",
 	"lightnode/MsgDeregisterLightNode":         "operator of the node; the keeper checks it",
@@ -110,6 +118,7 @@ var userRoleMessages = map[string]string{
 	"stakingtier/MsgLockDelegation":            "delegator locks its own delegation",
 	"stakingtier/MsgUnlockEarly":               "delegator unlocks its own delegation",
 	"stakingtier/MsgClaimBonus":                "holder claims its own bonus",
+	"svm/MsgSolanaTransaction":                 "relayer submits and pays gas; every ed25519 signature of the Solana transaction is verified and only those keys (or a post-quantum window) authorise it",
 }
 
 // Deliberate exceptions to a privileged guard, named one by one so each is a
@@ -122,6 +131,16 @@ var gatedElsewhere = map[string]string{
 	"inflation/MsgUpdateParams":            "keeper checks k.Authority(), the same derived gov address",
 	"burn/MsgReleaseStrandedRewards":       "handler compares msg.Authority with the gov module address the app passes to NewBurnKeeper",
 	"lightnode/MsgReleaseLightNodeReserve": "handler compares msg.Authority with k.Authority(), the gov module address fixed in the keeper constructor",
+	// QCB v3.2.9: the handler compares msg.Authority with k.authority (the gov
+	// module address fixed in the keeper constructor); for route and asset
+	// changes the bridge_admin key is also accepted, and its changes wait for
+	// the 48 h timelock unless they only stop value.
+	"bridge/MsgQCBSetRoute":         "handler compares msg.Authority with k.authority, or the bridge admin key (timelocked)",
+	"bridge/MsgQCBSetAsset":         "handler compares msg.Authority with k.authority, or the bridge admin key (timelocked)",
+	"bridge/MsgQCBSetParams":        "handler compares msg.Authority with k.authority (governance only)",
+	"bridge/MsgQCBSweepFees":        "handler compares msg.Authority with k.authority (governance only)",
+	"bridge/MsgQCBResolveChallenge": "handler compares msg.Authority with k.authority (governance only)",
+	"bridge/MsgQCBEthBootstrap":     "handler compares msg.Authority with k.authority (governance only)",
 }
 
 // moduleOf names the module a path belongs to, from either

@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"time"
 
 	"cosmossdk.io/math"
 
@@ -20,6 +21,11 @@ type GenesisState struct {
 	NextLockID uint64      `json:"next_lock_id"`
 	Locks      []Lock      `json:"locks"`
 	Claimable  []Claimable `json:"claimable"`
+	// SettleRound and SettlePending carry a settlement that was running over
+	// several blocks at export (stakingtier-settle-work-bound). Both are
+	// absent otherwise, so an export without one is unchanged.
+	SettleRound   *SettleRound    `json:"settle_round,omitempty"`
+	SettlePending []SettlePending `json:"settle_pending,omitempty"`
 }
 
 // DefaultGenesisState returns the default genesis state.
@@ -57,6 +63,18 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("locks[%d]: duplicate id %d", i, l.ID)
 		}
 		seen[l.ID] = true
+		// A lock ends its term's calendar
+		// months after it started (LockDelegation sets both from the same block
+		// time, and nothing changes either afterwards). Before
+		// stakingtier-lockend-clamped the end is LockEnd (which can roll into
+		// the following month), from it LockEndClamped; an export carries
+		// locks of both kinds, so either is accepted. The tier bonus is not
+		// checked against the current tier table: it is the bonus of the table
+		// in force when the lock was made, which governance may change since.
+		if !LockEndAccepted(l.StartTime, l.Months, l.EndTime) {
+			return fmt.Errorf("locks[%d]: end_time %d is not %d months after start_time %d (want %d or %d)", i, l.EndTime, l.Months, l.StartTime,
+				LockEnd(time.Unix(l.StartTime, 0), l.Months).Unix(), LockEndClamped(time.Unix(l.StartTime, 0), l.Months).Unix())
+		}
 		if l.ID >= gs.NextLockID {
 			return fmt.Errorf("locks[%d]: id %d is not below next_lock_id %d", i, l.ID, gs.NextLockID)
 		}
@@ -96,6 +114,46 @@ func (gs GenesisState) Validate() error {
 	}
 	if pool.LockCount != openCount {
 		return fmt.Errorf("pool lock_count %d does not equal the %d open locks", pool.LockCount, openCount)
+	}
+	return gs.validateSettleRound()
+}
+
+// validateSettleRound checks a settlement carried over several blocks: no
+// pending entry without a round, each entry once, and never more pending than
+// the round found owed (exactly that much while it is still computing it).
+func (gs GenesisState) validateSettleRound() error {
+	if gs.SettleRound == nil {
+		if len(gs.SettlePending) > 0 {
+			return fmt.Errorf("settle_pending without a settle_round")
+		}
+		return nil
+	}
+	r := gs.SettleRound.Normalized()
+	if err := r.Validate(); err != nil {
+		return err
+	}
+	pending := math.ZeroInt()
+	seenLock := map[uint64]bool{}
+	seenOp := map[string]bool{}
+	for i, p := range gs.SettlePending {
+		if err := p.Validate(); err != nil {
+			return fmt.Errorf("settle_pending[%d]: %w", i, err)
+		}
+		if p.LockID != 0 {
+			if seenLock[p.LockID] {
+				return fmt.Errorf("settle_pending[%d]: duplicate lock %d", i, p.LockID)
+			}
+			seenLock[p.LockID] = true
+		} else {
+			if seenOp[p.Operator] {
+				return fmt.Errorf("settle_pending[%d]: duplicate operator %s", i, p.Operator)
+			}
+			seenOp[p.Operator] = true
+		}
+		pending = pending.Add(p.Owed)
+	}
+	if pending.GT(r.TotalOwed) || (r.Phase == SettlePhaseOwed && !pending.Equal(r.TotalOwed)) {
+		return fmt.Errorf("settle_pending owes %s against the round's %s (phase %d)", pending, r.TotalOwed, r.Phase)
 	}
 	return nil
 }

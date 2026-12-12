@@ -55,3 +55,26 @@ func (m *MsgRegisterSVMPQCKey) ValidateBasic() error {
 	}
 	return nil
 }
+
+// ValidateBasic checks the relayer address and that the carried bytes parse
+// as a Solana transaction. Signatures are verified in the ante handler and
+// again in the message handler, never here, so a node does not spend ed25519
+// work on a transaction that fails cheaper checks first.
+func (m *MsgSolanaTransaction) ValidateBasic() error {
+	relayer, err := sdk.AccAddressFromBech32(m.Relayer)
+	if err != nil {
+		return errorsmod.Wrapf(ErrInvalidAddress, "invalid relayer: %s", err)
+	}
+	// The canonical spelling only. MsgSolanaTransaction
+	// is new in v3.2.9, so no transaction before it is affected.
+	if relayer.String() != m.Relayer {
+		return errorsmod.Wrapf(ErrInvalidAddress, "relayer %q is not in its canonical form %q", m.Relayer, relayer.String())
+	}
+	// Stateless: Solana's instruction-account rule (a repeated account index
+	// in one instruction) is admitted here; the keeper refuses it while
+	// svm-solana-duplicate-accounts is off.
+	if _, err := ParseSolanaTransactionDup(m.Transaction); err != nil {
+		return errorsmod.Wrap(ErrInvalidSolanaTx, err.Error())
+	}
+	return nil
+}

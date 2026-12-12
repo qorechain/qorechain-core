@@ -70,6 +70,14 @@ the account's funds (staking 0x...0800, distribution 0x...0801, ics20 0x...0802,
 gov 0x...0805) are reachable only through a window whose --allowed-targets
 lists them; the QOR they move is charged to the window's value.
 
+A precompile is there only if governance activated it (the EVM parameter
+active_static_precompiles; query it with 'qorechaind q evm params'). A call
+to a precompile address that is not active succeeds and does nothing: on
+mainnet none is active, and staking 0x...0800 and distribution 0x...0801 are
+inactive on both networks. The command asks the node and refuses such a
+target (--allow-inactive-precompiles accepts it, to open a window ahead of a
+scheduled activation); offline it only warns.
+
 From v3.2.8 (evm-window-validators), for an account delegated to a smart
 wallet (EIP-7702):
 
@@ -168,6 +176,17 @@ Opening replaces any existing window. Close one early with close-evm-window.`,
 			if err := msg.Validate(); err != nil {
 				return err
 			}
+			// A target at an inactive precompile is a window slot that can
+			// only ever do nothing (R1).
+			allowInactive, err := cmd.Flags().GetBool(flagAllowInactivePrecompiles)
+			if err != nil {
+				return err
+			}
+			if !allowInactive {
+				if err := checkPrecompileTargets(cmd.Context(), clientCtx, targets, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+			}
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
 		},
 	}
@@ -175,6 +194,7 @@ Opening replaces any existing window. Close one early with close-evm-window.`,
 	cmd.Flags().StringSlice(flagAllowedTargets, nil, "admit only these recipients (comma-separated 0x addresses)")
 	cmd.Flags().StringSlice(flagValidators, nil, "contracts whose check of the account's signature counts (comma-separated 0x addresses)")
 	cmd.Flags().StringSlice(flagStakingValidators, nil, "validators the account's stake may be delegated or redelegated to through the window (comma-separated bech32 operator addresses)")
+	cmd.Flags().Bool(flagAllowInactivePrecompiles, false, "accept --allowed-targets that name a precompile not active on the chain (calls to it do nothing until governance activates it)")
 	cmd.Flags().StringSlice(flagIBCReceivers, nil, "IBC destinations native QOR may be sent to through the window (comma-separated <source channel>/<receiver>)")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd

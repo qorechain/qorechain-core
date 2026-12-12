@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/json"
 	"fmt"
+	"math/big"
 )
 
 // GenesisState defines the SVM module's genesis state.
@@ -23,6 +24,35 @@ type GenesisState struct {
 	// PQCKeys are the keys registered with MsgRegisterSVMPQCKey. Absent in
 	// older exports.
 	PQCKeys []PQCKeyEntry `json:"pqc_keys,omitempty"`
+	// CustodySummaryLiability (lamports, decimal) is the liability the last
+	// custody summary saw (svm-custody-growth-signal), so the first summary
+	// after an import measures growth from it. Absent in older exports.
+	CustodySummaryLiability string `json:"custody_summary_liability,omitempty"`
+	// SysvarEpochStart is the Clock sysvar's recorded epoch start
+	// (svm-sysvar-accounts / svm-sysvar-syscalls, v3.2.9), so a chain imported
+	// mid-epoch serves the same Clock. Absent in older exports and below the
+	// switches.
+	SysvarEpochStart *SysvarEpochStart `json:"sysvar_epoch_start,omitempty"`
+	// AddrMapPrune is the progress of svm-addr-map-prune's one pass over the
+	// address map (v3.2.9): its cursor while it runs, done once it finished,
+	// so an imported chain does not run the pass again. Absent in older
+	// exports and before the pass started.
+	AddrMapPrune *AddrMapPruneState `json:"addr_map_prune,omitempty"`
+}
+
+// AddrMapPruneState is svm-addr-map-prune's stored progress: Done once the
+// pass finished, else the address-map key (AddrMapKeyPrefix | 20 bytes) the
+// next block resumes from.
+type AddrMapPruneState struct {
+	Done   bool   `json:"done,omitempty"`
+	Cursor []byte `json:"cursor,omitempty"`
+}
+
+// SysvarEpochStart is the epoch and the header time of its first block that
+// ran with a sysvar switch on (types.SysvarEpochStartKey).
+type SysvarEpochStart struct {
+	Epoch    uint64 `json:"epoch"`
+	UnixTime uint64 `json:"unix_time"`
 }
 
 // PQCKeyEntry is one SVM address's registered PQC public key.
@@ -115,7 +145,35 @@ func (gs GenesisState) Validate() error {
 		}
 		keys[k.Address] = true
 	}
+	if gs.CustodySummaryLiability != "" {
+		if _, ok := ParseCustodySummaryLiability(gs.CustodySummaryLiability); !ok {
+			return fmt.Errorf("custody_summary_liability %q must be a non-negative integer (lamports)", gs.CustodySummaryLiability)
+		}
+	}
+	if p := gs.AddrMapPrune; p != nil {
+		if p.Done && len(p.Cursor) > 0 {
+			return fmt.Errorf("addr_map_prune: a finished pass has no cursor")
+		}
+		if len(p.Cursor) > 0 && (len(p.Cursor) != len(AddrMapKeyPrefix)+20 || p.Cursor[0] != AddrMapKeyPrefix[0]) {
+			return fmt.Errorf("addr_map_prune: cursor must be an address-map key (%d bytes)", len(AddrMapKeyPrefix)+20)
+		}
+	}
 	return nil
+}
+
+// ParseCustodySummaryLiability parses a custody summary liability: a
+// non-negative decimal integer of lamports, nothing else.
+func ParseCustodySummaryLiability(s string) (*big.Int, bool) {
+	if s == "" || len(s) > 80 {
+		return nil, false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return nil, false
+		}
+	}
+	v, ok := new(big.Int).SetString(s, 10)
+	return v, ok && v.Sign() >= 0
 }
 
 // Marshal returns the JSON encoding of the genesis state.

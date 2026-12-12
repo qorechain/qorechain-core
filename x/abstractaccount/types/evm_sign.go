@@ -18,7 +18,7 @@ func EVMAuthSignBytes(chainID, account string, pubkey []byte, to, value string, 
 }
 
 // EVMAuthSignBytesV2 is EVMAuthSignBytes under its own domain tag with the
-// call's gas limit appended as a big-endian uint64 (QSR-2026-0474). The v1
+// call's gas limit appended as a big-endian uint64. The v1
 // digest left gas_limit to whoever relayed the message, so the relayer could
 // replay a valid signature with a different limit and change the outcome of a
 // gas-sensitive call (an inner call that runs out of gas, a gasleft() branch,

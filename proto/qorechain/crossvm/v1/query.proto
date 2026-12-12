@@ -22,6 +22,46 @@ service Query {
   rpc Message(QueryMessageRequest) returns (QueryMessageResponse) {
     option (google.api.http).get = "/qorechain/crossvm/v1/message/{id}";
   }
+  // BridgeSVMProgram returns what a governance proposal needs to list an SVM
+  // program on the EVM bridge allowlist (crossvm-bridge-svm, v3.2.10): the
+  // program's code hash and last deploy slot (a pin), its upgrade authority,
+  // and whether it may be listed unpinned.
+  rpc BridgeSVMProgram(QueryBridgeSVMProgramRequest) returns (QueryBridgeSVMProgramResponse) {
+    option (google.api.http).get = "/qorechain/crossvm/v1/bridge_svm_program/{program}";
+  }
+}
+
+message QueryBridgeSVMProgramRequest {
+  // program is the program address, canonical base58.
+  string program = 1;
+}
+
+message QueryBridgeSVMProgramResponse {
+  // found reports whether the address names a deployed or built-in program.
+  bool found = 1;
+  // builtin: a built-in program (System, SPL Token, ATA, Memo), listed
+  // unpinned only.
+  bool builtin = 2;
+  // upgrade_authority is the program's upgrade authority, base58; empty when
+  // the program is immutable.
+  string upgrade_authority = 3;
+  // code_hash is the SHA-256 of the program's runnable code, hex; with
+  // deploy_slot it is a pin (bridge_target_pins svm_code_hash, as base64 in
+  // the proposal JSON, and svm_deploy_slot).
+  string code_hash = 4;
+  uint64 deploy_slot = 5;
+  // unpinned_allowed reports whether the program may be listed without a pin
+  // (built-in, or a Solana-ABI program that is immutable or upgradable only
+  // by governance). The code hash is read within a bounded amount of query
+  // gas; a program too large for it is answered with an error until a
+  // transaction (a bridge call or an allowlist update) records its hash.
+  bool unpinned_allowed = 6;
+  // target is the allowlist entry, "svm:<program>".
+  string target = 7;
+  // abi is "builtin", "solana" or "legacy". A legacy-ABI program cannot be
+  // listed, pinned or not (unpinned_allowed is then false, and a pin is
+  // refused too).
+  string abi = 8;
 }
 
 message CrossVMMessageView {
@@ -84,6 +124,12 @@ message QueryParamsResponse {
   // max_queue_timeouts_per_block is how many queued calls one block times
   // out in force.
   uint32 max_queue_timeouts_per_block = 18;
+  // bridge_svm_strict_cpi lists the "svm:" entries in strict CPI mode.
+  repeated string bridge_svm_strict_cpi = 19;
+  // bridge_svm_strict_delisted lists the "svm:" entries taken off the
+  // allowlist while in strict CPI mode: an update that lists one again must
+  // put it in bridge_svm_strict_cpi or set clear_bridge_svm_strict_cpi.
+  repeated string bridge_svm_strict_delisted = 20;
 }
 
 // QueryPendingMessagesRequest pages through the queue in key order. A page

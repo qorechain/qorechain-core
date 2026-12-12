@@ -6,6 +6,9 @@
 
 // Version
 const char* qore_svm_version(void);
+/* Source fingerprint (v3.2.9): "qoresvm-source-sha256=<hex>" and "qoresvm-source-commit=<id>". */
+const char* qore_svm_source_digest(void);
+const char* qore_svm_source_commit(void);
 
 // Lifecycle
 void* qore_svm_init(uint64_t compute_budget);
@@ -14,6 +17,12 @@ void qore_svm_free(void* handle);
 // Validation
 int32_t qore_svm_validate_elf(const uint8_t* elf_bytes, size_t elf_len);
 int32_t qore_svm_validate_elf_full(const uint8_t* elf_bytes, size_t elf_len);
+// v3.2.9: full validation against the syscalls of the program's ABI
+// (0 legacy, 1 Solana).
+int32_t qore_svm_validate_elf_abi(const uint8_t* elf_bytes, size_t elf_len, uint32_t abi);
+// v3.2.9 (svm-deploy-sbpf-versions): validation as Agave's deployment
+// (SBPF v0..v3, reject_broken_elfs) against the syscalls of the v3 flags.
+int32_t qore_svm_validate_elf_deploy(const uint8_t* elf_bytes, size_t elf_len, uint32_t abi, uint64_t flags);
 uint64_t qore_svm_known_flags(void);
 
 // Execution — input_data is mutable (program may modify the input region).

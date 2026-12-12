@@ -47,3 +47,17 @@ func closeUnreviewedWasmCodes(ctx sdk.Context, k *wasmkeeper.Keeper) error {
 	}
 	return nil
 }
+
+// openUnreviewedWasmCodes is the set closeUnreviewedWasmCodes would close:
+// codes not stored by the wasm authority whose permission is not Nobody.
+func openUnreviewedWasmCodes(ctx sdk.Context, k *wasmkeeper.Keeper) map[uint64]bool {
+	authority := k.GetAuthority()
+	open := map[uint64]bool{}
+	k.IterateCodeInfos(ctx, func(codeID uint64, info wasmtypes.CodeInfo) bool {
+		if info.Creator != authority && info.InstantiateConfig.Permission != wasmtypes.AccessTypeNobody {
+			open[codeID] = true
+		}
+		return false
+	})
+	return open
+}

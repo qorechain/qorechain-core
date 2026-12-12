@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cast"
 
@@ -45,7 +46,6 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	authzkeeper "github.com/cosmos/cosmos-sdk/x/authz/keeper"
 	bankkeeper "github.com/cosmos/cosmos-sdk/x/bank/keeper"
-	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	consensuskeeper "github.com/cosmos/cosmos-sdk/x/consensus/keeper"
 	distrkeeper "github.com/cosmos/cosmos-sdk/x/distribution/keeper"
 	epochskeeper "github.com/cosmos/cosmos-sdk/x/epochs/keeper"
@@ -204,6 +204,10 @@ type QoreChainApp struct {
 	// inInitChain is true only while InitChain runs (set by
 	// initChainerFlaggingGenesis). Validator admission exempts gentxs by it.
 	inInitChain bool
+
+	// simulateTimeout is the wall-clock limit of one tx simulation
+	// (simulate_limits.go, [qorechain] simulate-timeout).
+	simulateTimeout time.Duration
 
 	legacyAmino       *codec.LegacyAmino
 	appCodec          codec.Codec
@@ -378,7 +382,7 @@ func NewQoreChainApp(
 	// teaches the codec a type; no state-machine or genesis change.
 	evmcryptocodec.RegisterInterfaces(app.interfaceRegistry)
 	// The same key types on the legacy amino codecs, which gas simulation and
-	// key export use (QSR-2026-0491). Node-local; see RegisterEthKeysOnLegacyAmino.
+	// key export use. Node-local; see RegisterEthKeysOnLegacyAmino.
 	RegisterEthKeysOnLegacyAmino(app.legacyAmino)
 
 	app.App = appBuilder.Build(db, traceStore, baseAppOptions...)
@@ -605,6 +609,11 @@ func NewQoreChainApp(
 	app.ReputationKeeper.SetFeatureGate(func(ctx sdk.Context) bool {
 		return app.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureReputationScoring)
 	})
+	// From reputation-gov-participation-complete (v3.2.9) the
+	// participation and slashes of a validator with no record yet are kept.
+	app.ReputationKeeper.SetGovParticipationCompleteGate(func(ctx sdk.Context) bool {
+		return app.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureReputationGovParticipationComplete)
+	})
 	// Scoring v2 reads the windowed signing performance x/slashing keeps.
 	app.ReputationKeeper.SetSlashingReader(app.SlashingKeeper)
 	// Governance participation is settled when a proposal's voting really
@@ -614,6 +623,11 @@ func NewQoreChainApp(
 		p, err := app.GovKeeper.Proposals.Get(ctx, proposalID)
 		return err == nil && p.Status == govv1.StatusVotingPeriod
 	})
+	// From reputation-gov-participation-quorum only proposals
+	// that reached quorum count in the participation windows.
+	app.ReputationKeeper.SetGovParticipationQuorumGate(func(ctx sdk.Context) bool {
+		return app.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureReputationGovParticipationQuorum)
+	}, app.proposalReachedQuorum)
 
 	// --- Initialize QCA module (manual, not depinject) ---
 	qcaStoreKey := storetypes.NewKVStoreKey(qcatypes.StoreKey)
@@ -701,6 +715,21 @@ func NewQoreChainApp(
 	// Back wallet-account SVM balances with native QOR so an account holds ONE
 	// balance across Cosmos/EVM/SVM (unified identity + balance). No-op in stub.
 	app.SVMKeeper.SetBankKeeper(app.BankKeeper)
+	// svm-solana-carrier-base-fee (v3.2.9): the Solana base fee pays the
+	// carrier at the fee rate the fee checker asks of it, the larger of the
+	// fee market's min gas price and base fee (params read without charging
+	// the transaction's gas, so the fee is the same wherever it is asked).
+	app.SVMKeeper.SetCarrierGasPrice(func(ctx sdk.Context) math.LegacyDec {
+		p := app.FeeMarketKeeper.GetParams(ctx.WithGasMeter(storetypes.NewInfiniteGasMeter()))
+		price := p.MinGasPrice
+		if price.IsNil() {
+			price = math.LegacyZeroDec()
+		}
+		if !p.BaseFee.IsNil() && p.BaseFee.GT(price) {
+			price = p.BaseFee
+		}
+		return price
+	})
 
 	// SVM custody cap (svm-lane-governed, v3.2.8). Every transfer into the svm
 	// module account, whatever its route (an SVM debit, a plain bank send, an
@@ -708,11 +737,13 @@ func NewQoreChainApp(
 	// cap is enforced at that one point. The restriction is a no-op for any
 	// other recipient and, until the feature is on, for the svm account too: it
 	// reads nothing metered and refuses nothing, so history replays unchanged.
-	// A keeper without the method (the public build's stub) adds nothing.
-	if r, ok := app.SVMKeeper.(interface {
-		CustodyInflowRestriction() banktypes.SendRestrictionFn
-	}); ok {
-		app.BankKeeper.AppendSendRestriction(r.CustodyInflowRestriction())
+	// Resolved once here: the public build's stub keeper adds nothing; the
+	// full build panics if its keeper cannot give the restriction (no silent
+	// fail-open), and if it lacks any SVM method a release handler needs
+	// (svm_keeper_capabilities.go).
+	requireSVMKeeperCapabilities(app.SVMKeeper, FullBuild)
+	if r := svmCustodyRestrictionFor(app.SVMKeeper, FullBuild); r != nil {
+		app.BankKeeper.AppendSendRestriction(r)
 	}
 
 	// Wire SVM into CrossVM routing so cross-VM messages can target SVM programs.
@@ -811,6 +842,7 @@ func NewQoreChainApp(
 
 	// Fixes carried in patched dependencies read their on/off state through
 	// the protocol-feature record; no-op in the community build.
+	app.wireModuleSwitches()
 	app.wireDependencyGates()
 	app.wireModuleGates()
 
@@ -865,6 +897,11 @@ func NewQoreChainApp(
 	app.BridgeKeeper.SetLicenseChecker(app.LicenseKeeper)
 	// Wire the bank keeper so the bridge actually mints/burns bridged tokens.
 	app.BridgeKeeper.SetBankKeeper(app.BankKeeper)
+	// QCB fee sweep to the community pool (v3.2.9), resolved
+	// here once: the full build panics if its keeper cannot take it.
+	wireQCBCommunityPool(app.BridgeKeeper, app.DistrKeeper, FullBuild)
+	// QCB fee collector rule: no module account may be it.
+	wireQCBModuleAccounts(app.BridgeKeeper, moduleAccountNames(moduleAccPerms), FullBuild)
 
 	// --- Initialize LightNode module (via factory, v1.15.0 — light node registration + rewards) ---
 	lightnodeStoreKey := storetypes.NewKVStoreKey(lightnodetypes.StoreKey)
@@ -991,7 +1028,8 @@ func NewQoreChainApp(
 		ibctm.NewAppModule(tmLightClientModule),
 		newRateLimitAppModule(app.appCodec, *app.RateLimitKeeper, app.rateLimitStore, rateLimitOn),
 		packetForwardAppModule{AppModule: packetforward.NewAppModule(app.PacketForwardKeeper, nil)},
-		wasmClientAppModule{AppModule: ibcwasm.NewAppModule(app.WasmClientKeeper), on: app.featureSwitch(pqctypes.FeatureIBCWasmLightClient)},
+		wasmClientAppModule{AppModule: ibcwasm.NewAppModule(app.WasmClientKeeper), on: app.featureSwitch(pqctypes.FeatureIBCWasmLightClient),
+			codeChecked: app.featureSwitch(pqctypes.FeatureIBCWasmLightClientCodeChecked), authority: app.WasmClientKeeper.GetAuthority},
 		// EVM modules
 		evmvm.NewAppModule(app.EVMKeeper, app.AccountKeeper, app.BankKeeper, app.AccountKeeper.AddressCodec()),
 		evmfeemarket.NewAppModule(app.FeeMarketKeeper),
@@ -1024,6 +1062,14 @@ func NewQoreChainApp(
 	); err != nil {
 		panic(err)
 	}
+	// The bridge module's keeper copy must carry the bank keeper (V8).
+	app.assertBridgeBankWired()
+	// Every keeper step of the v3.2.9 release handler reached by assertion
+	// (upgrade_v3_2_9_capabilities.go).
+	requireV329HandlerCapabilities(app.PQCKeeper, app.StakingTierKeeper, app.LicenseKeeper, app.BridgeKeeper,
+		app.CrossVMKeeper, UpgradeV329CanonicalPrecompiles != nil, FullBuild)
+	requireLightnodeRewardStreamingCapability(app.LightNodeKeeper, FullBuild)
+
 	// Every module's Msg response types, so simulate and tx results render
 	// through the gateway (node-local; see RegisterMsgResponseTypes).
 	RegisterMsgResponseTypes(app.interfaceRegistry)
@@ -1076,13 +1122,15 @@ func NewQoreChainApp(
 	// guarded by the EVM chain config, which x/vm's keeper installs at
 	// construction, so in practice it always runs.
 	app.setupEVMMempool(logger, ReadMempoolConfig(appOpts))
+	app.simulateTimeout = ReadSimulateTimeout(appOpts)
+	setSimulateDeadline(app.simulateTimeout)
 
 	// Mark InitChain so validator admission can exempt the genesis transactions
 	// whatever the chain's initial height (see executingGenesis).
 	app.SetInitChainer(app.initChainerFlaggingGenesis)
 
 	// Every store is mounted by now: give the EVM keeper all of them, and
-	// refuse to start if one is missing (QSR-2026-0520).
+	// refuse to start if one is missing.
 	app.completeEVMStoreKeys()
 
 	// State-sync snapshots carry the contract code (see registerWasmSnapshotter).
@@ -1103,7 +1151,7 @@ func NewQoreChainApp(
 	// at the congestion factor the next block will use (it was stored by
 	// this block's end), not the one this block used.
 	assertRuntimeKeepsWasmHooks()
-	app.SetPrepareCheckStater(app.syncWasmGasMultiplier)
+	app.SetPrepareCheckStater(app.prepareCheckStateSync)
 
 	if err := app.Load(loadLatest); err != nil {
 		panic(err)
@@ -1130,6 +1178,11 @@ func NewQoreChainApp(
 		// Queries and simulations before the first block use the price of
 		// the latest state.
 		app.syncWasmGasMultiplier(ctx)
+		// And MsgUpdateParams' stateless check (CheckTx, ProcessProposal)
+		// follows crossvm-bridge-svm in the latest state, as on a node that
+		// has run a block: a restarted node verdicts proposals like every
+		// other node.
+		app.syncSVMBridgeShapes(ctx)
 	}
 
 	return app
@@ -1146,7 +1199,7 @@ func (app *QoreChainApp) setupEVMMempool(logger log.Logger, cfg MempoolConfig) {
 	// The broadcaster is set explicitly: the default one would capture
 	// app.clientCtx as it is now, before the node exists (see evmTxBroadcaster).
 	app.evmBroadcaster = newEVMTxBroadcaster(logger, app.txConfig)
-	// The Cosmos pool is bounded (QSR-2026-0286). It used to be unbounded, and
+	// The Cosmos pool is bounded. It used to be unbounded, and
 	// the node's /check_tx RPC runs CheckTx without adding the tx to the
 	// consensus engine's own mempool, so neither its size nor its byte limit
 	// applied to what that route put here. The priority is the pool's default, spelled out so the
@@ -1177,10 +1230,16 @@ func (app *QoreChainApp) setupEVMMempool(logger log.Logger, cfg MempoolConfig) {
 	// makes room for a better-paying tx instead of refusing everyone.
 	mp := newEvictingMempool(evmMempool, cosmosPriority, logger.With(log.ModuleKey, "mempool"))
 	app.SetMempool(mp)
-	app.SetCheckTxHandler(recoveringCheckTxHandler(evmmempool.NewCheckTxHandler(evmMempool), logger.With(log.ModuleKey, "mempool")))
+	// A recheck of a transaction the application mempool no longer holds is
+	// refused, so the consensus engine's mempool drops it (node-local; see
+	// recheckEvictsAbsent). Inside the panic recovery.
+	app.SetCheckTxHandler(recoveringCheckTxHandler(
+		recheckEvictsAbsent(evmmempool.NewCheckTxHandler(evmMempool), mp, app.txConfig.TxDecoder(),
+			evmMempool.GetTxPool().Has, logger.With(log.ModuleKey, "mempool")),
+		logger.With(log.ModuleKey, "mempool")))
 
 	// PrepareProposal checks that a candidate fits before running the ante on
-	// it and bounds how long it keeps looking (QSR-2026-0029). It is local to
+	// it and bounds how long it keeps looking. It is local to
 	// the proposer: every tx it includes passed the same verification as
 	// before, so the unchanged ProcessProposal below accepts its blocks, and
 	// blocks from proposers still on the default handler are accepted too.
@@ -1195,8 +1254,7 @@ func (app *QoreChainApp) setupEVMMempool(logger log.Logger, cfg MempoolConfig) {
 	proposalHandler.SetSignerExtractionAdapter(signerAdapter)
 	// And ProcessProposal, which was missing: without it baseapp keeps the NoOp
 	// handler that accepts every proposed block unread, so a proposer's
-	// malformed or non-decodable bytes are only discovered during execution
-	// (QSR-2026-0237). Validators run the same handler, so this changes what a
+	// malformed or non-decodable bytes are only discovered during execution. Validators run the same handler, so this changes what a
 	// block must look like to be accepted, and it ships with the coordinated
 	// upgrade rather than as a rolling change.
 	app.SetProcessProposal(proposalHandler.ProcessProposalHandler())
@@ -1223,7 +1281,7 @@ func (app *QoreChainApp) setAnteHandler(
 				// before it reaches the hybrid verify decorator. The EVM
 				// dynamic-fee extension used to be allowed here too, but its
 				// type is not registered in this app, so no tx carrying it
-				// decodes (QSR-2026-0577); allowing it was dead code.
+				// decodes; allowing it was dead code.
 				// The multisig extension (v3.2.7) is admitted here too; the
 				// ante refuses it below its switch (ante_pqc_multisig.go).
 				ExtensionOptionChecker: func(o *codectypes.Any) bool {
@@ -1236,6 +1294,7 @@ func (app *QoreChainApp) setAnteHandler(
 			StakingKeeper:           app.StakingKeeper,
 			StakingLockMempoolCheck: app.stakingTierMempoolGate,
 			RDKMempoolCheck:         app.rdkMempoolGate,
+			QCBEthUpdateCount:       qcbEthUpdateCounterFor(app.BridgeKeeper, FullBuild),
 			CrossVMMaxPayload:       app.crossVMMaxPayload,
 			CosmosTxGasCap:          app.cosmosTxGasCap,
 			WasmTxToken:             app.wasmTxToken,
@@ -1369,9 +1428,9 @@ func (app *QoreChainApp) SetClientCtx(clientCtx client.Context) {
 // keeps its codespace and code (simulate_refusal.go).
 func (app *QoreChainApp) RegisterTxService(clientCtx client.Context) {
 	txtypes.RegisterServiceServer(app.GRPCQueryRouter(), simulateRefusalServer{
-		ServiceServer: authtx.NewTxServer(clientCtx, app.Simulate, app.interfaceRegistry),
+		ServiceServer: authtx.NewTxServer(clientCtx, simulateWithin(app.simulateTimeout, app.Simulate), app.interfaceRegistry),
 		clientCtx:     clientCtx,
-		simulate:      app.Simulate,
+		simulate:      simulateWithin(app.simulateTimeout, app.Simulate),
 		registry:      app.interfaceRegistry,
 	})
 	if app.evmBroadcaster != nil {

@@ -15,11 +15,11 @@ import (
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
-	reputationkeeper "github.com/qorechain/qorechain-core/x/reputation/keeper"
 	"github.com/qorechain/qorechain-core/x/qca/types"
+	reputationkeeper "github.com/qorechain/qorechain-core/x/reputation/keeper"
 )
 
-// QSR-2026-0405: an unreadable stored config still falls back to the default
+// An unreadable stored config still falls back to the default
 // (deterministic on every node), but no longer silently: it is logged at
 // Error level.
 func TestGetConfigFallbackIsLoggedAsError(t *testing.T) {

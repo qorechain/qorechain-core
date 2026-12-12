@@ -16,8 +16,7 @@ import "google/api/annotations.proto";
 // own account. From then on every transaction it
 // signs carries, next to its classical multisig signature, a
 // PQCMultisigSignature extension holding at least k member signatures over
-// the multisig sign-bytes (types.MultisigSignBytes). Design:
-// testnet/handoff-v327/multisig-design.md.
+// the multisig sign-bytes (types.MultisigSignBytes).
 
 // PQCMultisigSignature is a transaction extension option carried in
 // TxBody.extension_options under "/qorechain.pqc.v1.PQCMultisigSignature".

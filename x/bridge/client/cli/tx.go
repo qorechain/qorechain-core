@@ -35,6 +35,7 @@ func GetTxCmd() *cobra.Command {
 		cmdSetVerifierBootstrap(),
 		cmdUpdateCircuitBreakerLimits(),
 	)
+	cmd.AddCommand(qcbTxCommands()...)
 	return cmd
 }
 

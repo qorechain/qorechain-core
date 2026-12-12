@@ -13,7 +13,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/gasabstraction/types"
 )
 
-// Fee pricing from the gasabstraction-pool-type-pricing switch (QSR-2026-0634).
+// Fee pricing from the gasabstraction-pool-type-pricing switch.
 
 // memQuoter is a pool reader that also quotes: every quote answers out (or
 // err) and charges quoteGas on the context's meter, as the AMM's reads do.

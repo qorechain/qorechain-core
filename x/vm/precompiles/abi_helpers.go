@@ -135,6 +135,9 @@ func DecodeAIRiskScoreInput(input []byte) ([]byte, error) {
 
 // EncodeAIRiskScoreOutput encodes (uint256 score, uint8 level).
 func EncodeAIRiskScoreOutput(score *big.Int, level uint8) ([]byte, error) {
+	if err := requireNonNil("score", score); err != nil {
+		return nil, err
+	}
 	uint256Type, _ := abi.NewType("uint256", "", nil)
 	uint8Type, _ := abi.NewType("uint8", "", nil)
 	arguments := abi.Arguments{
@@ -164,6 +167,9 @@ func DecodeAIAnomalyCheckInput(input []byte) (common.Address, *big.Int, error) {
 
 // EncodeAIAnomalyCheckOutput encodes (uint256 anomalyScore, bool flagged).
 func EncodeAIAnomalyCheckOutput(anomalyScore *big.Int, flagged bool) ([]byte, error) {
+	if err := requireNonNil("anomalyScore", anomalyScore); err != nil {
+		return nil, err
+	}
 	uint256Type, _ := abi.NewType("uint256", "", nil)
 	boolType, _ := abi.NewType("bool", "", nil)
 	arguments := abi.Arguments{
@@ -204,6 +210,10 @@ func EncodeCrossVMCallOutput(result []byte) ([]byte, error) {
 
 // EncodeRLConsensusParamsOutput encodes (uint256 blockTime, uint256 baseGasPrice, uint256 validatorSetSize, uint256 epoch).
 func EncodeRLConsensusParamsOutput(blockTime, baseGasPrice, validatorSetSize, epoch *big.Int) ([]byte, error) {
+	if err := requireNonNil("blockTime", blockTime, "baseGasPrice", baseGasPrice,
+		"validatorSetSize", validatorSetSize, "epoch", epoch); err != nil {
+		return nil, err
+	}
 	uint256Type, _ := abi.NewType("uint256", "", nil)
 	arguments := abi.Arguments{
 		{Type: uint256Type},
@@ -212,4 +222,16 @@ func EncodeRLConsensusParamsOutput(blockTime, baseGasPrice, validatorSetSize, ep
 		{Type: uint256Type},
 	}
 	return arguments.Pack(blockTime, baseGasPrice, validatorSetSize, epoch)
+}
+
+// requireNonNil refuses a nil *big.Int among name/value pairs. The ABI packer
+// dereferences each value, so a nil one panicked inside the precompile; every
+// caller passes non-nil values today, so the output is unchanged.
+func requireNonNil(pairs ...any) error {
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if v, ok := pairs[i+1].(*big.Int); !ok || v == nil {
+			return fmt.Errorf("cannot encode %v: nil value", pairs[i])
+		}
+	}
+	return nil
 }

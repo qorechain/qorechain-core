@@ -18,6 +18,10 @@ service Query {
   rpc EpochInfo(QueryEpochInfoRequest) returns (QueryEpochInfoResponse) {
     option (google.api.http).get = "/qorechain/inflation/v1/epoch_info";
   }
+  // Rate returns the current annual rate and what the next epoch would mint.
+  rpc Rate(QueryRateRequest) returns (QueryRateResponse) {
+    option (google.api.http).get = "/qorechain/inflation/v1/rate";
+  }
 }
 
 message QueryParamsRequest {}
@@ -60,4 +64,19 @@ message QueryEpochInfoResponse {
   string remaining_emission = 7;
   // current_inflation_rate is the schedule rate for the current year.
   string current_inflation_rate = 8;
+}
+
+message QueryRateRequest {}
+
+// QueryRateResponse: the schedule rate for the current year, and what the
+// next epoch would mint at the current supply under the effective emission
+// mode, before the cap (uqor strings).
+message QueryRateResponse {
+  string current_rate = 1;
+  string epoch_emission = 2;
+  string emission_mode = 3;
+  uint64 current_epoch = 4;
+  uint64 current_year = 5;
+  int64 epoch_length = 6;
+  uint64 epochs_per_year = 7;
 }

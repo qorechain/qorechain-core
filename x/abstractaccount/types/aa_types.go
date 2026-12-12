@@ -137,10 +137,9 @@ func ValidateAuthenticator(a Authenticator) error {
 // ValidateAuthenticator alone.
 //   - A 65-byte (uncompressed) secp256k1 key is refused: verification handles
 //     only the 33-byte and 20-byte forms, so such a key could be registered
-//     and paid for but never sign (QSR-2026-0403). Register it compressed.
+//     and paid for but never sign. Register it compressed.
 //   - Every permission must be a known one (IsValidPermission). An unknown
-//     string granted nothing, but it was stored and shown as if it did
-//     (QSR-2026-0436 a).
+//     string granted nothing, but it was stored and shown as if it did.
 func ValidateAuthenticatorStrict(a Authenticator) error {
 	if err := ValidateAuthenticator(a); err != nil {
 		return err
@@ -173,8 +172,7 @@ func ValidateAuthenticatorStrictScopes(a Authenticator) error {
 	return nil
 }
 
-// ValidateAccountAddress checks an AccountAddress field is a bech32 address
-// (QSR-2026-0436 b). The messages' ValidateBasic only checks that it is not
+// ValidateAccountAddress checks an AccountAddress field is a bech32 address. The messages' ValidateBasic only checks that it is not
 // empty; the handler applies this from the abstractaccount-hardening protocol
 // feature on.
 func ValidateAccountAddress(addr string) error {

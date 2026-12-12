@@ -95,6 +95,11 @@ func PatchGenesisFileDenoms(cdc codec.JSONCodec, genFile string) error {
 	if err := ApplyQoreChainDenoms(cdc, appState); err != nil {
 		return err
 	}
+	// The IBC client allow list starts pinned, as on the
+	// networks that passed the v3.2.3 handler.
+	if err := ApplyLeastPrivilegeGenesis(cdc, appState); err != nil {
+		return err
+	}
 
 	appGenesis.AppState, err = json.Marshal(appState)
 	if err != nil {

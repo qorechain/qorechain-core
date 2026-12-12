@@ -11,7 +11,7 @@ import (
 // upgradeV3_2_2Modules is this area's one-time state work at the v3.2.2 plan
 // height, run before the switches turn on.
 //
-// Bridge (QSR-2026-0016): from the switch, only a route whose status is exactly
+// Bridge: from the switch, only a route whose status is exactly
 // "active" moves value, and admin messages refuse anything but the three
 // lower-case statuses. A status stored verbatim before that (any casing, any
 // typo) is normalised here so the new rule meets well-formed data: a known

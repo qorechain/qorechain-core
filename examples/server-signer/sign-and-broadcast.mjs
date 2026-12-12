@@ -54,20 +54,32 @@ function bytesToHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// The canonical form of a BIP-39 mnemonic for key derivation: lower case,
+// words separated by exactly one space. The same words typed with other
+// spacing or case must give the same key.
+function normaliseMnemonic(mnemonic) {
+  return mnemonic.trim().toLowerCase().split(/\s+/).join(' ');
+}
+
 // Resolve the ML-DSA-87 keypair for the hot wallet.
 //   - If QORE_PQC_SK_HEX is set, use that exact registered secret key.
-//   - Otherwise derive one deterministically from the mnemonic via SHAKE-256,
-//     so re-runs are reproducible. The matching public key MUST already be
-//     registered on-chain (`tx pqc register-key <pub-hex> hybrid`).
-function resolvePqcKeypair(mnemonic) {
+//   - Otherwise derive it with the canonical address-bound derivation used by
+//     the SDK, the wallet adapter and `qorechaind tx pqc recover-key`:
+//       seed = SHAKE-256("qorechain:pqc:v1|" + address + "|" + mnemonic, 32)
+//     with the address in its canonical lower-case bech32 form and the
+//     mnemonic normalised. The matching public key MUST already be registered
+//     on-chain (`tx pqc register-key-v2 dilithium5 <pub-hex> hybrid`).
+//     The deprecated mnemonic-only derivation (SHAKE-256 of the mnemonic
+//     alone) gives every address of a mnemonic the same key; do not use it.
+function resolvePqcKeypair(address, mnemonic) {
   if (PQC_SK_HEX) {
     const secretKey = hexToBytes(PQC_SK_HEX);
     // Derive the public key by re-keygen is not possible from sk alone; the
     // adapter only needs secretKey to SIGN. publicKey is informational here.
     return { secretKey, publicKey: new Uint8Array(0) };
   }
-  // Deterministic seed: SHAKE-256(mnemonic) -> 32-byte ML-DSA xi.
-  const seed = shake256(new TextEncoder().encode(mnemonic), 32);
+  const canonical = 'qorechain:pqc:v1|' + address.toLowerCase() + '|' + normaliseMnemonic(mnemonic);
+  const seed = shake256(new TextEncoder().encode(canonical), 32);
   return mldsa.keygen(seed); // { publicKey, secretKey }
 }
 
@@ -83,11 +95,11 @@ async function main() {
   console.log('hot wallet:', fromAddress);
 
   // 2. ML-DSA-87 keypair (the PQC half of the hybrid signature).
-  const pqc = resolvePqcKeypair(MNEMONIC);
+  const pqc = resolvePqcKeypair(fromAddress, MNEMONIC);
   if (pqc.publicKey.length) {
     console.log('ML-DSA-87 pubkey (register on-chain if not already):');
     console.log('  ' + bytesToHex(pqc.publicKey));
-    console.log('  qorechaind tx pqc register-key ' + bytesToHex(pqc.publicKey) + ' hybrid --from <key>');
+    console.log('  qorechaind tx pqc register-key-v2 dilithium5 ' + bytesToHex(pqc.publicKey) + ' hybrid --from <key>');
   }
 
   // 3. On-chain account number + sequence (needed for the SignDoc).
@@ -108,10 +120,14 @@ async function main() {
     }),
   };
 
-  // 5. Fee (gasPriceStep low = 0.001uqor; 200000 gas -> 200 uqor fee).
+  // 5. Fee. The chain's minimum gas price is 0.1 uqor per gas (governance can
+  //    raise it, and the base fee moves with load), and a hybrid transaction
+  //    pays for its ML-DSA-87 verification, so leave headroom: 400,000 gas at
+  //    0.25 uqor per gas = 100,000 uqor (0.1 QOR). Read the current price from
+  //    the node before going live and adjust both values together.
   const fee = {
-    amount: [{ denom: 'uqor', amount: '5000' }],
-    gasLimit: 200000n,
+    amount: [{ denom: 'uqor', amount: '100000' }],
+    gasLimit: 400000n,
   };
 
   // 6. The adapter exposes a wallet-like signDirect; @cosmjs's offline signer

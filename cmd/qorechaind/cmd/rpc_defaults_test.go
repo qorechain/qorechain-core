@@ -12,9 +12,8 @@ import (
 	"github.com/CosmWasm/wasmd/x/wasm"
 )
 
-// A freshly written app.toml closes the node keyring to JSON-RPC callers
-// (QSR-2026-0486/0562), leaves the txpool namespace off (QSR-2026-0079) and
-// bounds query gas (QSR-2026-0419).
+// A freshly written app.toml closes the node keyring to JSON-RPC callers, leaves the txpool namespace off and
+// bounds query gas.
 func TestAppTomlRPCHardeningDefaults(t *testing.T) {
 	tmplStr, cfg := initAppConfig("")
 	qc := cfg.(QoreChainConfig)

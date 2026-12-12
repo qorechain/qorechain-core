@@ -33,7 +33,7 @@ type liabilityStaking struct {
 
 func (s liabilityStaking) ValidatorAddressCodec() address.Codec { return s.valCodec }
 
-// QSR-2026-0341: the SDK credits a validator's whole allocation, commission
+// The SDK credits a validator's whole allocation, commission
 // included, to its outstanding rewards and also records the commission slice
 // as accumulated commission. ClaimsOwed counts it once; TotalOwed (kept for
 // the v3.2.0 handler's replay) counts it twice.

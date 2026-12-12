@@ -15,7 +15,7 @@ import (
 // checks the transaction's sender, never saw the account whose code changed.
 // Once the delegation is installed its code acts for the account whenever
 // anyone calls it. The classical key alone was therefore enough to change what
-// the account is, which the window exists to prevent (QSR-2026-0307, -0310).
+// the account is, which the window exists to prevent.
 //
 // THE RULE. From the v3.2.2 plan height the EVM lane admits a type-4
 // transaction only if every authority whose tuple would take effect holds a

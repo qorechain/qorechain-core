@@ -6,7 +6,7 @@ import (
 	"cosmossdk.io/math"
 )
 
-// QSR-2026-0377: the voting-power multiplier is capped at 2.0x and every lock
+// The voting-power multiplier is capped at 2.0x and every lock
 // tier sits between 1 and the governance multiplier, non-decreasing.
 func TestParamsMultiplierCap(t *testing.T) {
 	if err := DefaultParams().Validate(); err != nil {

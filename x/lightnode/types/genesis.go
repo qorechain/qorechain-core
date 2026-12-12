@@ -50,7 +50,7 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("light_nodes[%d]: invalid status %q", i, node.Status)
 		}
 	}
-	if gs.Stats.TotalRewards.IsNegative() {
+	if gs.Stats.TotalRewards.IsNil() || gs.Stats.TotalRewards.IsNegative() {
 		return fmt.Errorf("stats total_rewards must be non-negative")
 	}
 	// Every node's accumulated_rewards is a non-negative integer (empty reads
@@ -73,7 +73,7 @@ func (gs GenesisState) Validate() error {
 		if err := gs.RewardPool.Validate(); err != nil {
 			return fmt.Errorf("invalid reward_pool: %w", err)
 		}
-		// QSR-2026-0496: Outstanding is by definition the sum of the nodes'
+		// Outstanding is by definition the sum of the nodes'
 		// accumulated rewards. A genesis that breaks this starts a chain whose
 		// claims are not all backed. An uninitialized record is recomputed
 		// from the nodes by the upgrade path, so only an initialized one is

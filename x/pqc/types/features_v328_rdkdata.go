@@ -1,7 +1,6 @@
 package types
 
-// v3.2.8 RDK data posting (backlog C2) and based sequencing (backlog C4).
-// Design: handoff-v328/RDK-DATA-BASED-DESIGN.md. Below the v3.2.8 plan height
+// v3.2.8 RDK data posting (backlog C2) and based sequencing (backlog C4). Below the v3.2.8 plan height
 // both are off: the new messages are refused, a message that carries one of
 // the new fields is refused, EndBlock does no new work and no new key is
 // written, so history replays byte-identically.

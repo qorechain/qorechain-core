@@ -11,7 +11,7 @@ import (
 // pqcKeyAuthzLimiter refuses an account's own post-quantum key messages
 // (register, rotate, migrate) inside authz MsgExec, nested to any depth, from
 // FeaturePQCRotationReplayGuard. A grant let a grantee replay a rotation the
-// account had signed before a key cycle (QSR-2026-0521, 0506). Below the
+// account had signed before a key cycle. Below the
 // switch the decorator is skipped, so earlier blocks replay unchanged.
 func pqcKeyAuthzLimiter(pqc pqcmod.PQCKeeper) featureGatedDecorators {
 	return featureGatedDecorators{

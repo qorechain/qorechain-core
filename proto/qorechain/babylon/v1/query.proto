@@ -1,0 +1,39 @@
+syntax = "proto3";
+package qorechain.babylon.v1;
+
+option go_package = "github.com/qorechain/qorechain-core/x/babylon/types";
+
+import "google/api/annotations.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
+
+// Query is the BTC restaking module's read-only query service.
+service Query {
+  // StakingPositions returns the BTC staking positions of a staker address.
+  rpc StakingPositions(QueryStakingPositionsRequest) returns (QueryStakingPositionsResponse) {
+    option (google.api.http).get = "/qorechain/babylon/v1/positions/{address}";
+  }
+}
+
+message QueryStakingPositionsRequest {
+  // address is the staker, bech32 (compared by address bytes).
+  string address = 1;
+  // pagination: at most 100 positions are scanned per page.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+message StakingPositionView {
+  string id = 1;
+  string staker_address = 2;
+  string btc_tx_hash = 3;
+  int64 amount_satoshis = 4;
+  // staked_at is RFC 3339, UTC.
+  string staked_at = 5;
+  int64 unbonding_height = 6;
+  string status = 7;
+  string validator_addr = 8;
+}
+
+message QueryStakingPositionsResponse {
+  repeated StakingPositionView positions = 1;
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}

@@ -124,9 +124,10 @@ func TestCrossVMBridgeIsValueMovingWithSwitch(t *testing.T) {
 	}
 }
 
-// Every QoreChain precompile address is classified on purpose: listed here as
-// value-moving under the switch or as not value-moving, so one added later
-// fails this test until someone decides.
+// The QoreChain precompile addresses known to this package keep their
+// classification. This list is static; the test that a newly registered
+// precompile cannot go unclassified enumerates the app's real registry
+// (prop app TestRegisteredPrecompilesClassified, QSR-REGRESSION-B V3-2).
 func TestQoreChainPrecompilesClassified(t *testing.T) {
 	valueMoving := map[string]bool{
 		"0x0000000000000000000000000000000000000800": true,  // staking

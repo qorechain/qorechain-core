@@ -415,7 +415,7 @@ const (
 	FeatureSVMCPIRegistrySharedCharge = "svm-cpi-registry-shared-charge"
 	// FeatureSVMCustodyCeilingAlarmOnly makes the hard ceiling
 	// (max_custody_hard_uqor) a monitoring threshold that refuses nothing.
-	// DECISION (round 11): any refusal tied to a global custody total, raw or
+	// DECISION: any refusal tied to a global custody total, raw or
 	// liability, can be pinned by one holder with refundable capital and then
 	// blocks everyone else; it happened in five successive forms. So the
 	// ceiling only emits svm_custody_above_hard_ceiling when an operation
@@ -424,8 +424,7 @@ const (
 	// Exposure is bounded instead by the per-account excess cap
 	// (max_account_excess_uqor, 10,000 QOR on the public testnet), which only
 	// ever refuses the account being credited; by the lane switch (governance
-	// MsgUpdateParams enabled=false); and by the circuit breaker. See
-	// handoff-v328/SVM-CUSTODY-MONITORING.md for the alarms and the runbook.
+	// MsgUpdateParams enabled=false); and by the circuit breaker.
 	FeatureSVMCustodyCeilingAlarmOnly = "svm-custody-ceiling-alarm-only"
 	// FeatureSVMLibraryFlagsChecked makes a runtime switch the SVM library does
 	// not know (the library is older than the binary) a node fault during
@@ -437,13 +436,13 @@ const (
 	// (max_account_excess_uqor) a monitoring threshold too: a credit that
 	// leaves a store account above rent plus the cap emits
 	// svm_account_above_excess_cap (account, owner, excess) and is not
-	// refused. DECISION (round 12), the same as for the hard ceiling: a
+	// refused. DECISION, the same as for the hard ceiling: a
 	// refusal on a shared account (a program vault, a pool) can be pinned by
 	// one depositor with refundable capital and then blocks every other
 	// depositor. With it, no SVM refusal depends on how much value others put
 	// in; exposure is controlled by monitoring (the alarms, the per-block
 	// svm_custody_summary with growth, svm_custody_growth_alarm), the lane
-	// switch and the circuit breaker (handoff-v328/SVM-CUSTODY-MONITORING.md).
+	// switch and the circuit breaker.
 	FeatureSVMAccountExcessAlarmOnly = "svm-account-excess-alarm-only"
 	// FeatureSVMCustodyGrowthSignal adds growth to the per-block
 	// svm_custody_summary: the liability growth since the previous block

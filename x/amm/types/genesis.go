@@ -41,6 +41,7 @@ func (gs GenesisState) Validate() error {
 	}
 
 	poolByID := make(map[uint64]*Pool, len(gs.Pools))
+	poolByPair := make(map[[2]string]uint64, len(gs.Pools))
 	maxID := uint64(0)
 	for i := range gs.Pools {
 		p := &gs.Pools[i]
@@ -51,6 +52,22 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("duplicate pool id %d", p.ID)
 		}
 		poolByID[p.ID] = p
+		// One pool per pair: pool creation refuses a second one and the
+		// pair index names a single pool, so a second pool for the same
+		// pair would be unreachable by pair while still holding funds.
+		pair := [2]string{p.TokenA, p.TokenB}
+		if other, dup := poolByPair[pair]; dup {
+			return fmt.Errorf("pools %d and %d both trade %s/%s", other, p.ID, p.TokenA, p.TokenB)
+		}
+		poolByPair[pair] = p.ID
+		// Liquidity is only ever added on both sides and a swap never
+		// takes a reserve to zero, so a pool with LP tokens outstanding
+		// holds both tokens. A one-sided pool would price every swap
+		// against an empty reserve.
+		if p.LPSupply.IsPositive() && (!p.ReserveA.IsPositive() || !p.ReserveB.IsPositive()) {
+			return fmt.Errorf("pool %d has lp_supply %s but reserves %s/%s; both reserves must be positive",
+				p.ID, p.LPSupply, p.ReserveA, p.ReserveB)
+		}
 		if p.ID > maxID {
 			maxID = p.ID
 		}

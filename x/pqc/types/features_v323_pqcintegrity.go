@@ -1,7 +1,6 @@
 package types
 
-// v3.2.3 post-quantum key integrity switches (QSR-2026-0343, 0550, 0400, 0362,
-// 0538, 0506, 0521, 0372, 0487, 0453, 0514). Below the v3.2.3 plan height
+// v3.2.3 post-quantum key integrity switches. Below the v3.2.3 plan height
 // every one of them is off, so history replays byte-identically.
 const (
 	// An account that already holds a post-quantum key may send key

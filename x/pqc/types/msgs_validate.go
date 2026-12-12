@@ -174,3 +174,34 @@ func (msg *MsgDisableAlgorithm) ValidateBasic() error {
 	}
 	return nil
 }
+
+// ValidateBasic checks the sender and the window request.
+func (msg *MsgOpenSVMWindow) ValidateBasic() error {
+	sender, err := sdk.AccAddressFromBech32(msg.Sender)
+	if err != nil {
+		return ErrInvalidSVMWindow.Wrapf("invalid sender: %s", err)
+	}
+	// The canonical spelling only (the message is new in
+	// v3.2.9; the handler also rewrites to it under canonical-message-addresses).
+	if sender.String() != msg.Sender {
+		return ErrInvalidSVMWindow.Wrapf("sender %q is not in its canonical form %q", msg.Sender, sender.String())
+	}
+	if err := msg.Validate(); err != nil {
+		return ErrInvalidSVMWindow.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the sender.
+func (msg *MsgCloseSVMWindow) ValidateBasic() error {
+	sender, err := sdk.AccAddressFromBech32(msg.Sender)
+	if err != nil {
+		return ErrInvalidSVMWindow.Wrapf("invalid sender: %s", err)
+	}
+	// The canonical spelling only (the message is new in
+	// v3.2.9; the handler also rewrites to it under canonical-message-addresses).
+	if sender.String() != msg.Sender {
+		return ErrInvalidSVMWindow.Wrapf("sender %q is not in its canonical form %q", msg.Sender, sender.String())
+	}
+	return nil
+}

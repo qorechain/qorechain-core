@@ -159,10 +159,26 @@ message MsgUpdateParams {
   // crossvm-queue-height-index switch; below it the update is refused when
   // this is not zero.
   uint32 max_queue_timeouts_per_block = 18;
+  // bridge_svm_strict_cpi lists "svm:" allowlist entries in strict CPI mode
+  // (crossvm-bridge-svm, v3.2.10): a bridge call to such a program is refused
+  // when any program it invoked is neither built in nor itself on the
+  // allowlist. An allowlisted program can otherwise invoke any program with
+  // the caller's signature. Each must be a listed "svm:" entry; empty (the
+  // default) leaves every entry permissive. Below the switch the update is
+  // refused when this is not empty.
+  repeated string bridge_svm_strict_cpi = 19;
+  // clear_bridge_svm_strict_cpi must be set for an update that takes an entry
+  // out of strict CPI mode while it stays on the allowlist. The update
+  // replaces every parameter, so a proposal written without field 19 (an
+  // older client, an old template) would otherwise turn every strict entry
+  // permissive without showing it; such an update is refused. Removing an
+  // entry from the allowlist needs no flag.
+  bool clear_bridge_svm_strict_cpi = 20;
 }
 message MsgUpdateParamsResponse {}
 
-// BridgeTargetPin pins one bridge allowlist entry to a CosmWasm code ID.
+// BridgeTargetPin pins one bridge allowlist entry to a CosmWasm code ID, or
+// (crossvm-bridge-svm) an SVM program to its code hash and deploy slot.
 message BridgeTargetPin {
   // target is the allowlist entry, "<vm>:<contract>", exactly as listed in
   // bridge_allowed_targets.
@@ -174,4 +190,13 @@ message BridgeTargetPin {
   // history, so a contract migrated away and back to code_id (which lets
   // other code rewrite its state) no longer matches the pin.
   uint64 history_len = 3 [(gogoproto.customname) = "HistoryLen"];
+  // svm_code_hash pins an "svm:<program>" entry (crossvm-bridge-svm): the
+  // SHA-256 of the program's code. The bridge calls the program only while
+  // its code hashes to this and was last deployed at svm_deploy_slot. Empty
+  // for a CosmWasm entry; code_id and history_len are zero for an SVM one.
+  bytes svm_code_hash = 4 [(gogoproto.customname) = "SVMCodeHash"];
+  // svm_deploy_slot is the program's last deploy slot the pin was taken at.
+  // Every upgrade sets it, so a program upgraded away and back to the pinned
+  // code (which lets other code rewrite its accounts) no longer matches.
+  uint64 svm_deploy_slot = 5 [(gogoproto.customname) = "SVMDeploySlot"];
 }

@@ -83,23 +83,22 @@ func IsPublicNetwork(chainID, genesisTime string) bool {
 }
 
 // CheckBuildFlavor refuses to start a community build on a public network
-// unless the operator passed --community-unenforced-pqc (QSR-2026-0044,
-// QSR-2026-0074).
+// unless the operator passed --community-unenforced-pqc.
 //
-// The community build carries the PQC ante stub, which passes every
-// transaction through unverified, and none of the full overlay's keepers or
-// dependency patches. On a public network such a node admits transactions to
-// its mempool and answers simulate as if no PQC signature were required, and
-// it cannot replay the network's blocks with the logic the validators ran, so
-// its state can diverge without warning. Public networks are served by the
-// release binary (download.qore.host/<net>/latest.json). The check is
-// node-local: it only decides whether this process starts.
+// The community build verifies post-quantum signatures like the network build,
+// but several modules (the SVM and cross-VM runtimes, the bridge and others)
+// are interfaces without an implementation here, and it compiles against the
+// upstream dependencies. It cannot replay a public network's blocks with the
+// logic the validators ran, so its state would diverge without warning. Public
+// networks are served by the release binary
+// (download.qore.host/<net>/latest.json). The check is node-local: it only
+// decides whether this process starts.
 func CheckBuildFlavor(chainID, genesisTime string, override bool) error {
 	if FullBuild || !IsPublicNetwork(chainID, genesisTime) || override {
 		return nil
 	}
-	return fmt.Errorf("refusing to start: this is a community build (no PQC verification, "+
-		"no full overlay) and chain %s is a public QoreChain network that it cannot follow "+
+	return fmt.Errorf("refusing to start: this is a community build (some modules "+
+		"have no implementation in it) and chain %s is a public QoreChain network that it cannot follow "+
 		"faithfully; run the release binary from download.qore.host, or pass --%s to start "+
 		"anyway at your own risk", chainID, FlagCommunityUnenforcedPQC)
 }

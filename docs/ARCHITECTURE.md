@@ -27,10 +27,10 @@ The PQC module provides quantum-safe cryptographic operations via a Rust FFI bri
   - Shared secret: 32 bytes
 - **Quantum Random Beacon**: Verifiable random output for consensus
 
-**Hybrid Signatures (v1.1.0)**: Dual Ed25519 + ML-DSA-87 via TX extensions.
+**Hybrid Signatures (v1.1.0)**: Dual secp256k1 + ML-DSA-87 via TX extensions.
 - `HybridSignatureMode`: Disabled / Optional / Required (default; classical-only fallback disabled)
 - `PQCHybridVerifyDecorator` checks TX extensions for PQC signatures alongside classical
-- Auto-registration: wallets attach PQC pubkey in extension for first-use onboarding
+- Registration is explicit: an account registers its PQC key with a classically signed `MsgRegisterPQCKeyV2`; a public key in the extension is never registered
 - SHAKE-256 merkle hash foundation for future post-quantum IAVL tree replacement
 
 The PQC AnteHandler chain: `PQCVerify → PQCHybridVerify` runs before standard signature verification.

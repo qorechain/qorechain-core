@@ -40,6 +40,15 @@ type simulateRefusalServer struct {
 }
 
 func (s simulateRefusalServer) Simulate(ctx context.Context, req *txtypes.SimulateRequest) (*txtypes.SimulateResponse, error) {
+	// The node runs at most json-rpc.evm-query-max-concurrent simulations
+	// and EVM queries at once (SimulateSlot, full build).
+	if SimulateSlot != nil {
+		release, err := SimulateSlot()
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	// A server per request keeps the stock request handling (TxBytes or the
 	// legacy Tx field, the argument errors) and hands back what the
 	// simulation itself returned.

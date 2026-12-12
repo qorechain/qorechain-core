@@ -78,11 +78,45 @@ func (l Lock) Validate() error {
 	return nil
 }
 
-// LockEnd is when a lock of months made at start expires: the same day and
-// time, months calendar months later, in UTC. Deterministic for a given block
-// time.
+// LockEnd is when a lock of months made at start expired before the
+// stakingtier-lockend-clamped switch: the same day and time, months calendar
+// months later, in UTC, computed with time.AddDate. When that day does not
+// exist in the target month, AddDate rolls into the following month (January
+// 31 plus one month is March 3, or March 2 in a leap year), so such a lock
+// ends up to three days late. Kept unchanged: locks made
+// before the switch keep the end they were given. Deterministic for a given
+// block time.
 func LockEnd(start time.Time, months uint32) time.Time {
 	return start.UTC().AddDate(0, int(months), 0)
+}
+
+// LockEndClamped is when a lock of months made at start expires from the
+// stakingtier-lockend-clamped switch on: the same day and
+// time, months calendar months later, in UTC, or the last day of the target
+// month when that day does not exist in it. January 31 plus one month is
+// February 28 (29 in a leap year); the end never rolls into the following
+// month. Where the day exists it equals LockEnd. Deterministic for a given
+// block time.
+func LockEndClamped(start time.Time, months uint32) time.Time {
+	s := start.UTC()
+	y, m, d := s.Date()
+	// Day 0 of the month after the target is the target month's last day.
+	last := time.Date(y, m+time.Month(months)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	if d > last {
+		d = last
+	}
+	return time.Date(y, m+time.Month(months), d, s.Hour(), s.Minute(), s.Second(), s.Nanosecond(), time.UTC)
+}
+
+// LockEndAccepted reports whether endTime is a valid end for a lock of months
+// that started at startTime (unix seconds): the end LockEnd gives (every lock
+// made before stakingtier-lockend-clamped) or the end LockEndClamped gives
+// (every lock made after it). The two differ only for a start day that does
+// not exist in the target month. A genesis export carries locks of both kinds
+// and must validate.
+func LockEndAccepted(startTime int64, months uint32, endTime int64) bool {
+	start := time.Unix(startTime, 0)
+	return endTime == LockEnd(start, months).Unix() || endTime == LockEndClamped(start, months).Unix()
 }
 
 // Claimable is a credit owed to an address outside its open locks.

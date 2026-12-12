@@ -14,17 +14,43 @@ import (
 	storetypes "cosmossdk.io/store/types"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectestutil "github.com/cosmos/cosmos-sdk/codec/testutil"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	"github.com/cosmos/cosmos-sdk/std"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	errortypes "github.com/cosmos/cosmos-sdk/types/errors"
 	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
+	"github.com/cosmos/cosmos-sdk/types/module"
 	moduletestutil "github.com/cosmos/cosmos-sdk/types/module/testutil"
 	signing "github.com/cosmos/cosmos-sdk/types/tx/signing"
+	authtx "github.com/cosmos/cosmos-sdk/x/auth/tx"
 	"github.com/cosmos/cosmos-sdk/x/bank"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 )
 
-var testEncoding = moduletestutil.MakeTestEncodingConfig(bank.AppModuleBasic{})
+var testEncoding = qorTestEncodingConfig(bank.AppModuleBasic{})
+
+// qorTestEncodingConfig is moduletestutil.MakeTestEncodingConfig with the
+// chain's address prefixes in the signing context, matching the process-wide
+// prefixes TestMain sets: the stock helper hard-codes "cosmos", so a message
+// whose addresses were rendered with "qor" would fail its signer lookup.
+func qorTestEncodingConfig(modules ...module.AppModuleBasic) moduletestutil.TestEncodingConfig {
+	reg := codectestutil.CodecOptions{AccAddressPrefix: "qor", ValAddressPrefix: "qorvaloper"}.NewInterfaceRegistry()
+	cdc := codec.NewProtoCodec(reg)
+	enc := moduletestutil.TestEncodingConfig{
+		InterfaceRegistry: reg,
+		Codec:             cdc,
+		TxConfig:          authtx.NewTxConfig(cdc, authtx.DefaultSignModes),
+		Amino:             codec.NewLegacyAmino(),
+	}
+	mb := module.NewBasicManager(modules...)
+	std.RegisterLegacyAminoCodec(enc.Amino)
+	std.RegisterInterfaces(enc.InterfaceRegistry)
+	mb.RegisterLegacyAminoCodec(enc.Amino)
+	mb.RegisterInterfaces(enc.InterfaceRegistry)
+	return enc
+}
 
 // buildSignedTx builds and round-trips through the real encoder and decoder a
 // MsgSend whose only signer is an ORDINARY secp256k1 key, with sigData as its

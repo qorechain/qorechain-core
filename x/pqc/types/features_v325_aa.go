@@ -4,7 +4,7 @@ package types
 // history replays byte-identically: rules are saved and enforced exactly as
 // before and the module configuration has no message that changes it.
 const (
-	// FeatureAASpendingRuleBounds closes QSR-2026-0611. When a rule is saved
+	// FeatureAASpendingRuleBounds: when a rule is saved
 	// (MsgUpdateSpendingRules) the message server refuses an enabled rule that
 	// bounds nothing, a denom_limits entry whose per_tx and daily amounts are
 	// both empty or zero, and an erc20/, erc721/ or erc1155/ denom whose

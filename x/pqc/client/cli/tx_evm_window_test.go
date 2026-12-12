@@ -11,7 +11,7 @@ import (
 )
 
 // The arguments of open-evm-window are optional, and the defaults are a valid
-// window that covers a contract deployment session (plan item 11).
+// window that covers a contract deployment session.
 func TestOpenEVMWindowDefaultsCoverADeploy(t *testing.T) {
 	cmd := GetCmdOpenEVMWindow()
 	for n := 0; n <= 3; n++ {

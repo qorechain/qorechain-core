@@ -32,6 +32,8 @@ func GetQueryCmd() *cobra.Command {
 		GetCmdQueryParams(),
 		GetCmdQueryHybridMode(),
 		GetCmdQueryEVMWindow(),
+		GetCmdQuerySVMWindow(),
+		GetCmdQuerySVMWindowKeyProof(),
 		GetCmdQueryEVMDelegationConsent(),
 		GetCmdQueryKEMKey(),
 		GetCmdQueryMultisig(),

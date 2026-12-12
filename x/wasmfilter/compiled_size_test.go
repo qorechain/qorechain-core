@@ -194,7 +194,7 @@ func TestConservativeCompiledSizeCoversCompiled(t *testing.T) {
 	}
 	// Straight-line code that keeps many values on the value stack: past
 	// the registers every operand and result goes through memory, and a
-	// call saves every live value (round 13). Depth is the values kept
+	// call saves every live value. Depth is the values kept
 	// below the chain.
 	deep := func(depth int, op []byte) []byte {
 		const fns, size = 16, 200 * 1024

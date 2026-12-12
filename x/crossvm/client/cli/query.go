@@ -22,6 +22,7 @@ func GetQueryCmd() *cobra.Command {
 		CmdQueryParams(),
 		CmdQueryPending(),
 		CmdQueryMessage(),
+		CmdQueryBridgeSVMProgram(),
 	)
 
 	return cmd
@@ -86,6 +87,31 @@ func CmdQueryMessage() *cobra.Command {
 			}
 			qc := types.NewQueryClient(clientCtx)
 			res, err := qc.Message(cmd.Context(), &types.QueryMessageRequest{Id: args[0]})
+			if err != nil {
+				return err
+			}
+			return clientCtx.PrintProto(res)
+		},
+	}
+	flags.AddQueryFlagsToCmd(cmd)
+	return cmd
+}
+
+// CmdQueryBridgeSVMProgram queries what an allowlist proposal needs for an
+// SVM program: its code hash and last deploy slot (a pin), its upgrade
+// authority, and whether it may be listed unpinned (v3.2.10).
+func CmdQueryBridgeSVMProgram() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "bridge-svm-program [program-base58]",
+		Short: "Query the pin (code hash, deploy slot) of an SVM program for the EVM bridge allowlist",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clientCtx, err := client.GetClientQueryContext(cmd)
+			if err != nil {
+				return err
+			}
+			qc := types.NewQueryClient(clientCtx)
+			res, err := qc.BridgeSVMProgram(cmd.Context(), &types.QueryBridgeSVMProgramRequest{Program: args[0]})
 			if err != nil {
 				return err
 			}

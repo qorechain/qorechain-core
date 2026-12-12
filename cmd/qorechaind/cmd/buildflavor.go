@@ -18,15 +18,14 @@ func wireBuildFlavorGuard(rootCmd *cobra.Command) {
 			continue
 		}
 		c.Flags().Bool(app.FlagCommunityUnenforcedPQC, false,
-			"Start a community build (no PQC verification) on a public QoreChain network anyway")
+			"Start a community build (some modules have no implementation in it) on a public QoreChain network anyway")
 		prev := c.PreRunE
 		c.PreRunE = func(cmd *cobra.Command, args []string) error {
 			override, _ := cmd.Flags().GetBool(app.FlagCommunityUnenforcedPQC)
 			serverCtx := server.GetServerContextFromCmd(cmd)
 			chainID := app.NodeChainID(serverCtx.Viper)
 			if !app.FullBuild {
-				serverCtx.Logger.Warn("community build: PQC signatures are not verified and the "+
-					"full overlay is absent; use it for local devnets only",
+				serverCtx.Logger.Warn("community build: some modules have no implementation in it; use it for local chains only",
 					"chain_id", chainID, "override", override)
 			}
 			if err := app.CheckBuildFlavor(chainID, app.NodeGenesisTime(serverCtx.Viper), override); err != nil {

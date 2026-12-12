@@ -9,6 +9,7 @@ const (
 	EventTypeLightNodeStatusChange       = "lightnode_status_change"
 	EventTypeLightNodeRewardDistribution = "lightnode_reward_distribution"
 	EventTypeLightNodeReserveRelease     = "lightnode_reserve_release"
+	EventTypeLightNodeRetroCredit        = "lightnode_retro_credit"
 
 	AttributeKeyAddress      = "address"
 	AttributeKeyNodeType     = "node_type"
@@ -17,4 +18,6 @@ const (
 	AttributeKeyRewardAmount = "reward_amount"
 	AttributeKeyBlockHeight  = "block_height"
 	AttributeKeyDestination  = "destination"
+	AttributeKeySeconds      = "seconds"
+	AttributeKeyUptime       = "uptime"
 )

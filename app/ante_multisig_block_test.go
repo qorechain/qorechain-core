@@ -14,7 +14,7 @@ import (
 	pqctypes "github.com/qorechain/qorechain-core/x/pqc/types"
 )
 
-// The block-execution leg of the multisig bound (QSR-2026-0035, QSR-2026-0164):
+// The block-execution leg of the multisig bound:
 // FinalizeBlock and InitChain enforce it only while FeatureMultisigSignatureBound
 // is on, so blocks below the v3.2.2 plan height replay exactly as they ran.
 

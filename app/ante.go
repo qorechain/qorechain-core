@@ -67,6 +67,9 @@ type HandlerOptions struct {
 	// RDKMempoolCheck refuses, in CheckTx only, a zk rollup batch that
 	// execution refuses after the fee (RDKZKBatchMempoolDecorator). Nil is off.
 	RDKMempoolCheck func(sdk.Context, sdk.Msg) error
+	// QCBEthUpdateCount counts light-client updates per block in the ante
+	// (QCBEthUpdateCapDecorator, from qcb-routes). Nil is off.
+	QCBEthUpdateCount func(sdk.Context, int) error
 	// CrossVMMaxPayload is the crossvm max_message_size that
 	// CrossVMPayloadMempoolDecorator applies in CheckTx only. Nil is off.
 	CrossVMMaxPayload func(sdk.Context) uint64
@@ -165,7 +168,7 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 				// (/cosmos.evm.ante.v1.ExtensionOptionDynamicFeeTx): the type is
 				// not registered as a TxExtensionOptionI in this app, so the tx
 				// decoder refuses it before ante runs, and a route for it was
-				// dead code (QSR-2026-0577).
+				// dead code.
 				switch typeURL := opts[0].GetTypeUrl(); typeURL {
 				case "/cosmos.evm.vm.v1.ExtensionOptionsEthereumTx":
 					// EVM transaction — route to mono decorator
@@ -230,7 +233,7 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 // a mempool-only check below the v3.2.2 plan height, and a refusal in block
 // execution too from it (FeatureEVMUnprotectedTxRefusal).
 //
-// PARITY (v3.2.2, QSR-2026-0147, QSR-2026-0042). The per-sender rate limit, the
+// PARITY (v3.2.2). The per-sender rate limit, the
 // anomaly screening and the milestone-burn transaction counter ran only on the
 // Cosmos lane, so moving traffic to this lane escaped the limit and none of it
 // counted toward the burn schedule. From the EVM ante parity switch they run
@@ -242,6 +245,8 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 // what it was.
 func newMonoEVMAnteHandler(options HandlerOptions, evmParams *evmtypes.Params, fmParams *feemarkettypes.Params) sdk.AnteHandler {
 	return sdk.ChainAnteDecorators(
+		// Simulation only: EVM deadline and gas bound (simulate_limits.go).
+		simulateLimitsDecorator{},
 		// A contract reached through the EVM bridge counts against this
 		// transaction's share of the block wasm budget.
 		NewWasmTxTokenDecorator(options.WasmTxToken),
@@ -322,7 +327,7 @@ func newCosmosAnteHandler(options HandlerOptions, fmParams *feemarkettypes.Param
 			sdk.MsgTypeURL(&sdkvesting.MsgCreatePeriodicVestingAccount{}),
 		),
 		// From v3.2.3 an account's own post-quantum key messages cannot be
-		// sent on its behalf through authz either (QSR-2026-0521, 0506).
+		// sent on its behalf through authz either.
 		pqcKeyAuthzLimiter(options.PQCKeeper),
 		// From v3.2.8 neither can the EVM window and EIP-7702 consent
 		// messages, the abstract account management messages, the staking
@@ -349,6 +354,11 @@ func newCosmosAnteHandler(options HandlerOptions, fmParams *feemarkettypes.Param
 		// max_message_size, which execution refuses after the fee is paid.
 		// CheckTx only.
 		NewCrossVMPayloadMempoolDecorator(options.CrossVMMaxPayload),
+		// Mempool-only: refuse a message whose own stateless Validate()
+		// (EVM window, EIP-7702 consent, abstract account execution) fails,
+		// which its handler refuses after the fee is paid.
+		// CheckTx only.
+		NewMsgValidateMempoolDecorator(),
 		// Runs here, near the front, because the decorator that expands a multisig
 		// signature into event bytes sits much further down (SetPubKey) and the
 		// expansion is exponential in nesting depth. A guard placed after it would
@@ -359,6 +369,10 @@ func newCosmosAnteHandler(options HandlerOptions, fmParams *feemarkettypes.Param
 		// The limit is never nil (boundedSimulationGasLimit), so a simulation
 		// never runs on an infinite meter when the block max_gas is -1.
 		wasmkeeper.NewLimitSimulationGasDecorator(boundedSimulationGasLimit(options.WasmConfig)),
+		// Simulation only: the simulation deadline on the gas meter the
+		// simulation runs with (set just above), the EVM deadline and gas bound
+		// (simulate_limits.go).
+		simulateLimitsDecorator{},
 		// The counter is written in delivery only; a simulation is charged
 		// its gas on a discarded branch (node-local, ante_simulate_gas.go).
 		simulateChargedDecorator{wasmkeeper.NewCountTXDecorator(options.TXCounterStoreService)},
@@ -404,13 +418,24 @@ func newCosmosAnteHandler(options HandlerOptions, fmParams *feemarkettypes.Param
 		ante.NewSigGasConsumeDecorator(options.AccountKeeper, options.SigGasConsumer),
 		ante.NewSigVerificationDecorator(options.AccountKeeper, options.SignModeHandler),
 		ante.NewIncrementSequenceDecorator(options.AccountKeeper),
+		// Solana wire-format transactions (v3.2.9): ed25519 signatures,
+		// blockhash, replay, SVM windows and the Solana fee, after the
+		// carrier's own signature, fee and sequence are settled.
+		NewSVMSolanaTxDecorator(options.SVMKeeper),
 		// Burn module TX counter — counts transactions for milestone burn tracking
 		NewBurnTxCountDecorator(options.BurnKeeper),
+		// From qcb-routes (v3.2.9): Ethereum light-client updates per block,
+		// counted after fee and signatures so a failing update counts too.
+		featureGatedDecorators{
+			pqc:     options.PQCKeeper,
+			feature: pqctypes.FeatureQCBRoutes,
+			inner:   []sdk.AnteDecorator{NewQCBEthUpdateCapDecorator(options.QCBEthUpdateCount)},
+		},
 		// failed_tx burn channel, ante half (after DeductFee): records the fee;
 		// the post handler takes it back out when the messages succeed.
 		// It records what DeductFee charged, so it runs the same fee checker.
 		// A converted fee is recorded as the uqor the conversion paid, from
-		// the converted-fee switch (QSR-2026-0624 F-1).
+		// the converted-fee switch.
 		burnmod.NewBurnFailedFeeDecorator(options.BurnKeeper, evmante.NewDynamicFeeChecker(fmParams)).
 			WithConvertedFee(gasabstractionmod.ConvertedFee, func(ctx sdk.Context) bool {
 				return options.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureBurnFailedTxConvertedFee)
@@ -467,7 +492,7 @@ func newFeeRouter(options HandlerOptions, fmParams *feemarkettypes.Params) sdk.A
 			}
 			return fee
 		},
-		// QSR-2026-0634: pool fee pricing only from constant_product pools,
+		// Pool fee pricing only from constant_product pools,
 		// valued at no more than the pool's quote, and a per-transaction
 		// bound that fails closed.
 		PoolTypePricing: func(ctx sdk.Context) bool {

@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	svmtypes "github.com/qorechain/qorechain-core/x/svm/types"
 )
 
 const (
@@ -235,6 +237,82 @@ type Params struct {
 	// MaxBlockUploadBps is the block's code-upload pool in basis points of
 	// the transactions' wasm pool; zero means DefaultMaxBlockUploadBps.
 	MaxBlockUploadBps uint32 `json:"max_block_upload_bps,omitempty"`
+
+	// BridgeSVMStrictCPI lists "svm:" allowlist entries in strict CPI mode
+	// (crossvm-bridge-svm): a bridge call to such a program is refused when
+	// any program it invoked is neither built in nor on the allowlist.
+	// omitempty as above.
+	BridgeSVMStrictCPI []string `json:"bridge_svm_strict_cpi,omitempty"`
+
+	// BridgeSVMStrictDelisted remembers "svm:" entries that were in strict
+	// CPI mode when an update took them off the allowlist: listed again, they
+	// must be strict again unless the update sets clear_bridge_svm_strict_cpi
+	// (which forgets them). Kept by the message server, not set by the
+	// update itself. omitempty as above.
+	BridgeSVMStrictDelisted []string `json:"bridge_svm_strict_delisted,omitempty"`
+}
+
+// SVMStrictCPI reports whether the "svm:" entry of program is in strict CPI
+// mode.
+func (p Params) SVMStrictCPI(program string) bool {
+	want := string(VMTypeSVM) + ":" + program
+	for _, e := range p.BridgeSVMStrictCPI {
+		if e == want {
+			return true
+		}
+	}
+	return false
+}
+
+// NextStrictDelisted is what an update from p to next remembers as
+// delisted-while-strict: p's list, then the entries strict in p that next
+// takes off the allowlist, less the entries next lists again (in strict mode,
+// or the update is refused: StrictCPIRelisted), in that order, each once.
+func (p Params) NextStrictDelisted(next Params) []string {
+	var out []string
+	seen := make(map[string]bool)
+	add := func(e string) {
+		_, program, _ := strings.Cut(e, ":")
+		if seen[e] || next.BridgeTargetAllowed(VMTypeSVM, program) {
+			return
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	for _, e := range p.BridgeSVMStrictDelisted {
+		add(e)
+	}
+	for _, e := range p.BridgeSVMStrictCPI {
+		add(e)
+	}
+	return out
+}
+
+// StrictCPIRelisted returns the entries delisted while strict (in p, or by
+// this update) that next lists again without strict mode.
+func (p Params) StrictCPIRelisted(next Params) []string {
+	var out []string
+	for _, e := range p.BridgeSVMStrictDelisted {
+		_, program, _ := strings.Cut(e, ":")
+		if next.BridgeTargetAllowed(VMTypeSVM, program) && !next.SVMStrictCPI(program) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// StrictCPIDropped returns, in p's order, the entries strict in p that next
+// keeps on the allowlist but no longer lists as strict: what an update from p
+// to next would turn permissive.
+func (p Params) StrictCPIDropped(next Params) []string {
+	var out []string
+	for _, e := range p.BridgeSVMStrictCPI {
+		_, program, _ := strings.Cut(e, ":")
+		if next.BridgeTargetAllowed(VMTypeSVM, program) && !next.SVMStrictCPI(program) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // BlockUploadBps is the block's code-upload pool in force, in basis points
@@ -379,7 +457,40 @@ func (p Params) Validate() error {
 			return fmt.Errorf("bridge allowed target %q must be <vm>:<contract>", entry)
 		}
 	}
+	if err := p.validateStrictCPI(); err != nil {
+		return err
+	}
 	return p.validatePins()
+}
+
+// validateStrictCPI holds each strict-CPI entry to a listed "svm:" entry,
+// once. Params without one (every chain before v3.2.10) pass unchanged.
+func (p Params) validateStrictCPI() error {
+	seenDelisted := make(map[string]bool, len(p.BridgeSVMStrictDelisted))
+	for _, e := range p.BridgeSVMStrictDelisted {
+		if !strings.HasPrefix(e, string(VMTypeSVM)+":") || seenDelisted[e] {
+			return fmt.Errorf("bridge strict delisted entry %q is not a single svm: entry", e)
+		}
+		seenDelisted[e] = true
+	}
+	if len(p.BridgeSVMStrictCPI) == 0 {
+		return nil
+	}
+	listed := make(map[string]bool, len(p.BridgeAllowedTargets))
+	for _, e := range p.BridgeAllowedTargets {
+		listed[e] = true
+	}
+	seen := make(map[string]bool, len(p.BridgeSVMStrictCPI))
+	for _, e := range p.BridgeSVMStrictCPI {
+		if !strings.HasPrefix(e, string(VMTypeSVM)+":") || !listed[e] {
+			return fmt.Errorf("bridge strict CPI entry %q names no listed svm: entry", e)
+		}
+		if seen[e] {
+			return fmt.Errorf("bridge strict CPI entry %q is listed twice", e)
+		}
+		seen[e] = true
+	}
+	return nil
 }
 
 // validatePins holds each pin to an entry of the allowlist, once, with a
@@ -402,6 +513,21 @@ func (p Params) validatePins() error {
 			return fmt.Errorf("bridge target %q is pinned twice", pin.Target)
 		}
 		pinned[pin.Target] = true
+		// crossvm-bridge-svm: an SVM entry is pinned to a code hash and a
+		// deploy slot, never to a CosmWasm code; a CosmWasm pin carries no
+		// SVM field (every pin stored before v3.2.10 is one).
+		if strings.HasPrefix(pin.Target, string(VMTypeSVM)+":") {
+			if pin.CodeID != 0 || pin.HistoryLen != 0 {
+				return fmt.Errorf("bridge target pin %q names an SVM program and cannot carry a CosmWasm code", pin.Target)
+			}
+			if len(pin.SVMCodeHash) != 32 {
+				return fmt.Errorf("bridge target pin %q has no 32-byte SVM code hash", pin.Target)
+			}
+			continue
+		}
+		if len(pin.SVMCodeHash) != 0 || pin.SVMDeploySlot != 0 {
+			return fmt.Errorf("bridge target pin %q names no SVM program and cannot carry an SVM code hash", pin.Target)
+		}
 		if pin.CodeID == 0 {
 			return fmt.Errorf("bridge target pin %q has no code ID", pin.Target)
 		}
@@ -497,7 +623,12 @@ func (p Params) CheckBridgeTargetCode(vm VMType, contract string, st BridgeContr
 // the migration message.
 func (p Params) ValidateBridgePins(lookup BridgeContractLookup, govAuthority string) error {
 	for _, entry := range p.BridgeAllowedTargets {
-		_, contract, _ := strings.Cut(entry, ":")
+		vm, contract, _ := strings.Cut(entry, ":")
+		// An SVM entry is held by ValidateBridgeSVMPins (crossvm-bridge-svm);
+		// below that switch ValidateUpdate refuses every SVM entry first.
+		if VMType(vm) == VMTypeSVM {
+			continue
+		}
 		st := lookup(contract)
 		if !st.Found {
 			return fmt.Errorf("bridge allowed target %q names no contract", entry)
@@ -566,6 +697,192 @@ func (p Params) BridgeTargetAllowed(vm VMType, contract string) bool {
 	return false
 }
 
+// ValidateUpdateWith is ValidateUpdate, with SVM entries ("svm:<program
+// base58>", the canonical base58 of a 32-byte program address) admitted when
+// svmBridge is set (crossvm-bridge-svm). Below the switch it is exactly
+// ValidateUpdate.
+func (p Params) ValidateUpdateWith(svmBridge bool) error {
+	if !svmBridge {
+		return p.ValidateUpdate()
+	}
+	var svm []string
+	rest := p
+	rest.BridgeAllowedTargets = nil
+	rest.BridgeTargetPins = nil
+	rest.BridgeSVMStrictCPI = nil
+	rest.BridgeSVMStrictDelisted = nil
+	for _, entry := range p.BridgeAllowedTargets {
+		vm, program, _ := strings.Cut(entry, ":")
+		if VMType(vm) != VMTypeSVM {
+			rest.BridgeAllowedTargets = append(rest.BridgeAllowedTargets, entry)
+			continue
+		}
+		if _, err := svmtypes.Base58DecodeCanonical(program); err != nil {
+			return fmt.Errorf("bridge allowed target %q: invalid program address: %w", entry, err)
+		}
+		svm = append(svm, entry)
+	}
+	for _, pin := range p.BridgeTargetPins {
+		if !strings.HasPrefix(pin.Target, string(VMTypeSVM)+":") {
+			rest.BridgeTargetPins = append(rest.BridgeTargetPins, pin)
+		}
+	}
+	// The CosmWasm entries are held to every rule ValidateUpdate has; the
+	// whole list to the count, the size and duplicate bounds, and the pins
+	// to Validate (each pin once, on a listed entry, of its kind).
+	if err := rest.ValidateUpdate(); err != nil {
+		return err
+	}
+	if len(p.BridgeAllowedTargets) > MaxBridgeAllowedTargets {
+		return fmt.Errorf("bridge allowlist has %d entries, max %d", len(p.BridgeAllowedTargets), MaxBridgeAllowedTargets)
+	}
+	seen := make(map[string]bool, len(p.BridgeAllowedTargets))
+	for _, entry := range p.BridgeAllowedTargets {
+		if len(entry) > MaxBridgeAllowedTargetSize {
+			return fmt.Errorf("bridge allowed target %q is longer than %d bytes", entry, MaxBridgeAllowedTargetSize)
+		}
+		if seen[entry] {
+			return fmt.Errorf("bridge allowed target %q is listed twice", entry)
+		}
+		seen[entry] = true
+	}
+	return p.Validate()
+}
+
+// BridgeProgramState is what the SVM bridge pin needs to know about the
+// program an "svm:" allowlist entry names, read from the SVM keeper.
+//   - Native: a built-in program (System, the token programs, ...), which
+//     nobody can upgrade and which is never pinned.
+//   - HasAuthority/Authority: the program's upgrade authority (none means
+//     immutable).
+//   - CodeHash: SHA-256 of the program's code, read only when asked (a pinned
+//     entry), since reading the code is the expensive part.
+//   - DeploySlot: the program's last deploy slot.
+//   - LegacyABI: the program runs with the runtime's legacy input layout
+//     (deployed without the Solana ABI marker). From svm-cpi-composable
+//     (v3.2.9) that layout is padded, and a legacy program that parses the
+//     unpadded layout by hand reads the wrong offsets; such a program is not
+//     a bridge target.
+type BridgeProgramState struct {
+	Found        bool
+	Native       bool
+	LegacyABI    bool
+	HasAuthority bool
+	Authority    [32]byte
+	CodeHash     [32]byte
+	DeploySlot   uint64
+}
+
+// BridgeProgramLookup reads a program's state by its base58 address; the
+// code hash is computed only when withHash is set.
+type BridgeProgramLookup func(program string, withHash bool) BridgeProgramState
+
+// bridgeProgramPinMatches reports why st does not match pin, or nil.
+func bridgeProgramPinMatches(entry string, pin BridgeTargetPin, st BridgeProgramState) error {
+	if !st.Found || st.Native {
+		return fmt.Errorf("target %s is pinned to a program code but names no deployed program", entry)
+	}
+	if st.LegacyABI {
+		return errLegacyABI(entry)
+	}
+	if string(st.CodeHash[:]) != string(pin.SVMCodeHash) {
+		return fmt.Errorf("target %s is pinned to code %X but its program now runs code %X", entry, pin.SVMCodeHash, st.CodeHash[:])
+	}
+	if st.DeploySlot != pin.SVMDeploySlot {
+		return fmt.Errorf("target %s is pinned at deploy slot %d but its program was deployed again since (slot %d)", entry, pin.SVMDeploySlot, st.DeploySlot)
+	}
+	return nil
+}
+
+func errLegacyABI(entry string) error {
+	return fmt.Errorf("target %s is a legacy-ABI program; only Solana-ABI programs (and built-in ones) are bridge targets", entry)
+}
+
+// bridgeProgramUnpinnedOK reports why an unpinned program may not be
+// called: it must exist and be upgradable by nobody but governance.
+func bridgeProgramUnpinnedOK(entry string, st BridgeProgramState, govSVM [32]byte) error {
+	if !st.Found {
+		return fmt.Errorf("target %s names no program", entry)
+	}
+	if st.LegacyABI {
+		return errLegacyABI(entry)
+	}
+	if st.Native || !st.HasAuthority || st.Authority == govSVM {
+		return nil
+	}
+	return fmt.Errorf("target %s is not pinned to a code and its upgrade authority %s is not governance",
+		entry, svmtypes.Base58Encode(st.Authority))
+}
+
+// CheckBridgeProgramCode is the call-time half of the SVM pin
+// (crossvm-bridge-svm), for an "svm:" entry BridgeTargetAllowed already
+// matched: a pinned entry is called only while its program runs the pinned
+// code at the pinned deploy slot, an unpinned one only while nobody but
+// governance can upgrade its program (or it is a built-in program). govSVM is
+// governance's SVM address.
+func (p Params) CheckBridgeProgramCode(program string, lookup BridgeProgramLookup, govSVM [32]byte) error {
+	entry := string(VMTypeSVM) + ":" + program
+	if pin, ok := p.BridgeTargetCodePin(entry); ok {
+		return bridgeProgramPinCheck(entry, pin, program, lookup)
+	}
+	return bridgeProgramUnpinnedOK(entry, lookup(program, false), govSVM)
+}
+
+// bridgeProgramPinCheck checks a pinned entry: first everything the
+// program's records answer (it exists, is not built in, not legacy ABI, and
+// was last deployed at the pinned slot), and only then its code hash, which
+// may have to read the whole code. An upgraded program (its deploy slot
+// moved) is refused without paying for the hash.
+func bridgeProgramPinCheck(entry string, pin BridgeTargetPin, program string, lookup BridgeProgramLookup) error {
+	st := lookup(program, false)
+	if !st.Found || st.Native {
+		return fmt.Errorf("target %s is pinned to a program code but names no deployed program", entry)
+	}
+	if st.LegacyABI {
+		return errLegacyABI(entry)
+	}
+	if st.DeploySlot != pin.SVMDeploySlot {
+		return fmt.Errorf("target %s is pinned at deploy slot %d but its program was deployed again since (slot %d)", entry, pin.SVMDeploySlot, st.DeploySlot)
+	}
+	return bridgeProgramPinMatches(entry, pin, lookup(program, true))
+}
+
+// ValidateBridgeSVMPins is the parameter-update half of the SVM pin: every
+// "svm:" entry names a deployed (or built-in) program; a pin names the code
+// the program runs now and its current deploy slot, and a built-in program
+// is never pinned; an entry whose program an account other than governance
+// could upgrade is pinned.
+func (p Params) ValidateBridgeSVMPins(lookup BridgeProgramLookup, govSVM [32]byte) error {
+	// A built-in program runs natively: it reports no attestation of what it
+	// invoked, so a strict entry for it would refuse every call. Refused here
+	// instead of leaving an entry nobody can use.
+	for _, entry := range p.BridgeSVMStrictCPI {
+		_, program, _ := strings.Cut(entry, ":")
+		if st := lookup(program, false); st.Found && st.Native {
+			return fmt.Errorf("bridge strict CPI entry %q is a built-in program, which invokes nothing; list it without strict mode", entry)
+		}
+	}
+	for _, entry := range p.BridgeAllowedTargets {
+		vm, program, _ := strings.Cut(entry, ":")
+		if VMType(vm) != VMTypeSVM {
+			continue
+		}
+		if pin, ok := p.BridgeTargetCodePin(entry); ok {
+			if st := lookup(program, false); st.Found && st.Native {
+				return fmt.Errorf("bridge allowed target %q is a built-in program, which cannot be pinned", entry)
+			}
+			if err := bridgeProgramPinCheck(entry, pin, program, lookup); err != nil {
+				return fmt.Errorf("bridge allowed target %q: %s", entry, err.Error())
+			}
+			continue
+		}
+		if err := bridgeProgramUnpinnedOK(entry, lookup(program, false), govSVM); err != nil {
+			return fmt.Errorf("bridge allowed target %q: %s: pin its code hash and deploy slot (bridge_target_pins) to allowlist it", entry, err.Error())
+		}
+	}
+	return nil
+}
+
 // ValidateUpdate is Validate plus the bounds a governance update must respect:
 // numeric ceilings, a bounded allowlist with no duplicates, and allowlist
 // entries the bridge can actually reach (CosmWasm targets, by account
@@ -610,6 +927,9 @@ func (p Params) ValidateUpdate() error {
 	}
 	if p.MaxBlockLevelWasmGas != 0 && (p.MaxBlockLevelWasmGas < MinMaxBlockLevelWasmGas || p.MaxBlockLevelWasmGas > MaxMaxBlockLevelWasmGas) {
 		return fmt.Errorf("max block-level wasm gas %d is outside %d..%d", p.MaxBlockLevelWasmGas, MinMaxBlockLevelWasmGas, MaxMaxBlockLevelWasmGas)
+	}
+	if len(p.BridgeSVMStrictCPI) > 0 {
+		return fmt.Errorf("bridge_svm_strict_cpi is not enabled at this height")
 	}
 	if p.MaxPendingPerSender > p.MaxQueueSize {
 		return fmt.Errorf("max pending per sender %d exceeds the queue size %d", p.MaxPendingPerSender, p.MaxQueueSize)

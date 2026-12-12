@@ -18,6 +18,26 @@ service Query {
     option (google.api.http).get = "/qorechain/pqc/v1/evm_window/{address}";
   }
 
+  // SVMWindow returns an address's SVM-lane authorisation window, if any, with
+  // what remains of it at the current height (v3.2.9).
+  rpc SVMWindow(QuerySVMWindowRequest) returns (QuerySVMWindowResponse) {
+    option (google.api.http).get = "/qorechain/pqc/v1/svm_window/{address}";
+  }
+
+  // SVMWindowByKey returns the window that binds a Solana key (base58), if
+  // any, and the account it acts for (v3.2.9).
+  rpc SVMWindowByKey(QuerySVMWindowByKeyRequest) returns (QuerySVMWindowResponse) {
+    option (google.api.http).get = "/qorechain/pqc/v1/svm_window_by_key/{svm_pubkey}";
+  }
+
+  // SVMWindowKeyProof returns what a client signs to open an SVM window for
+  // a Solana key (base58): the key's window-proof nonce (MsgOpenSVMWindow
+  // svm_key_proof) and, given the sender, the exact sign bytes at this
+  // chain (v3.2.9). Read-only.
+  rpc SVMWindowKeyProof(QuerySVMWindowKeyProofRequest) returns (QuerySVMWindowKeyProofResponse) {
+    option (google.api.http).get = "/qorechain/pqc/v1/svm_window_key_proof/{svm_pubkey}";
+  }
+
   // EVMDelegationConsent returns an address's EIP-7702 delegation consent, if
   // any, together with what a client needs to sign the matching authorization
   // tuple: the account's current delegation and EVM nonce.
@@ -160,6 +180,90 @@ message QueryEVMWindowResponse {
   // native_only and allowed_targets report the window's scope, as opened.
   bool native_only = 12;
   repeated string allowed_targets = 13;
+  // validators, staking_validators and ibc_receivers report the rest of the
+  // window's scope, as opened: the contracts whose signature
+  // check counts for the account, the validators its stake may be delegated
+  // or redelegated to through the window (empty refuses both), and the IBC
+  // destinations "<source channel>/<receiver>" native QOR may be sent to
+  // with the ICS-20 precompile (empty refuses it).
+  repeated string validators = 14;
+  repeated string staking_validators = 15;
+  repeated string ibc_receivers = 16;
+}
+
+message QuerySVMWindowRequest {
+  string address = 1;
+}
+
+message QuerySVMWindowByKeyRequest {
+  // svm_pubkey is the Solana key, base58.
+  string svm_pubkey = 1;
+}
+
+message QuerySVMWindowResponse {
+  // found reports whether a window is stored. A stored window may still be
+  // exhausted or expired; check live.
+  bool found = 1;
+  // address is the account the window acts for.
+  string address = 2;
+  // svm_pubkey is the Solana key the window binds, base58.
+  string svm_pubkey = 3;
+  // live reports whether the window admits at least one more transaction of
+  // zero value at the current height (and, from svm-window-key-usable-each-use,
+  // whether the account still holds a usable post-quantum key).
+  bool live = 4;
+  uint64 opened_height = 5;
+  uint64 expiry_height = 6;
+  uint64 max_txs = 7;
+  uint64 used_txs = 8;
+  string max_value = 9;
+  string used_value = 10;
+  uint64 remaining_blocks = 11;
+  uint64 remaining_txs = 12;
+  string remaining_value = 13;
+  // allowed_programs is the window's scope, as opened (empty admits any).
+  repeated string allowed_programs = 14;
+  // key_proven reports that the window was opened with svm_key_proof, the
+  // Solana key's own signature (pqc-svm-window-key-proof).
+  bool key_proven = 15;
+  // key_proof_required reports whether this chain requires the proof to open
+  // a window now.
+  bool key_proof_required = 16;
+  // key_usable reports whether the account still holds a usable post-quantum
+  // key, which the window needs on every use from
+  // svm-window-key-usable-each-use.
+  bool key_usable = 17;
+  // key_proof_nonce is the nonce the NEXT svm_key_proof for svm_pubkey must
+  // sign (MsgOpenSVMWindow; set when found).
+  uint64 key_proof_nonce = 18;
+  // The EVM bridge budget (MsgOpenSVMWindow bridge_max_txs and
+  // bridge_max_value, v3.2.10): what calls through 0x0901 for the account may
+  // still use. Zero when the window has none.
+  uint64 bridge_max_txs = 19;
+  uint64 bridge_used_txs = 20;
+  string bridge_max_value = 21;
+  string bridge_used_value = 22;
+}
+
+message QuerySVMWindowKeyProofRequest {
+  // svm_pubkey is the Solana key, base58.
+  string svm_pubkey = 1;
+  // sender, optional: the account that will open the window (bech32); with
+  // it the response carries the exact sign bytes.
+  string sender = 2;
+}
+
+message QuerySVMWindowKeyProofResponse {
+  // svm_pubkey is the key, base58 (canonical).
+  string svm_pubkey = 1;
+  // nonce is the window-proof nonce the next svm_key_proof signs.
+  uint64 nonce = 2;
+  // key_proof_required reports whether this chain requires the proof now.
+  bool key_proof_required = 3;
+  // sign_bytes is the exact UTF-8 text to sign (empty without sender).
+  string sign_bytes = 4;
+  // chain_id is the chain id the sign bytes name.
+  string chain_id = 5;
 }
 
 message QueryAccountRequest {

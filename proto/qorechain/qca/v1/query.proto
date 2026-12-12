@@ -3,11 +3,31 @@ package qorechain.qca.v1;
 
 option go_package = "github.com/qorechain/qorechain-core/x/qca/types";
 
+import "google/api/annotations.proto";
+
 // Query defines the qca module's gRPC query service.
 service Query {
   // Config returns the live QCA consensus configuration (pool, bonding curve,
   // slashing and QDRW sub-configs flattened).
   rpc Config(QueryConfigRequest) returns (QueryConfigResponse);
+  // PoolClassification returns the consensus pool a validator is assigned to.
+  rpc PoolClassification(QueryPoolClassificationRequest) returns (QueryPoolClassificationResponse) {
+    option (google.api.http).get = "/qorechain/qca/v1/pool/{validator}";
+  }
+}
+
+message QueryPoolClassificationRequest {
+  // validator is the operator address (qorvaloper...).
+  string validator = 1;
+}
+
+message QueryPoolClassificationResponse {
+  bool found = 1;
+  string validator = 2;
+  // pool is "rpos", "dpos" or "pos".
+  string pool = 3;
+  // assigned_at is the height the classification was made at.
+  int64 assigned_at = 4;
 }
 
 message QueryConfigRequest {}

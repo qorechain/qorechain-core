@@ -4,7 +4,7 @@ import sdk "github.com/cosmos/cosmos-sdk/types"
 
 // upgradeV3_2_2AMM is this area's one-time state work at the v3.2.2 plan
 // height. The AMM fixes (amm-swap-integrity, amm-protocol-fee,
-// amm-swap-impact-cap; QSR-2026-0274, -0257, -0266) need none:
+// amm-swap-impact-cap) need none:
 //
 //   - no pool has ever existed on mainnet or testnet, so there are no reserves
 //     to reconcile with the module account;

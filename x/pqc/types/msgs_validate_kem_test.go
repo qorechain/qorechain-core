@@ -5,7 +5,7 @@ import "testing"
 // ML-KEM is a key-encapsulation mechanism with no signing operation. Registering
 // it as an authentication key leaves the account unable to sign and unable to
 // rotate out, because rotation requires a valid signature under the key on file.
-// Reported and reproduced on the public testnet by Akira Nakao (QSR-2026-0193).
+// Reported and reproduced on the public testnet by Akira Nakao.
 func TestRegisterPQCKeyV2_RejectsKEMAlgorithm(t *testing.T) {
 	msg := &MsgRegisterPQCKeyV2{
 		Sender:      "qor1kndlxryvnkk3fz6kf7zzg9rw0yzch9cu7tj8us",

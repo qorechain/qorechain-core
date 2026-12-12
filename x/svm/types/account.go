@@ -18,6 +18,13 @@ type SVMAccount struct {
 	Owner      [32]byte `json:"owner"`
 	Executable bool     `json:"executable"`
 	RentEpoch  uint64   `json:"rent_epoch"`
+	// Chunked marks a stored upgradeable loader account (Buffer, ProgramData,
+	// or a loader-owned account System created) whose data after its metadata
+	// (Data: the 37 or 45 metadata bytes) lives in a loader chunk set (v3.2.9,
+	// svm-upgradeable-loader, keys.go); DataLen is the full length. The keeper reassembles such a record on every read, so
+	// no reader outside the store sees the flag. Omitted when false, so every
+	// other record encodes exactly as before.
+	Chunked bool `json:"chunked,omitempty"`
 }
 
 // Validate checks the SVMAccount for internal consistency.

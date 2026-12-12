@@ -61,3 +61,5 @@ func (k *StubKeeper) ExportGenesis(_ sdk.Context) *types.GenesisState {
 }
 func (k *StubKeeper) SetLicenseChecker(_ BridgeLicenseChecker) {}
 func (k *StubKeeper) SetBankKeeper(_ BridgeBankKeeper)         {}
+
+func (k *StubKeeper) QCBUpgrade(_ sdk.Context) error { return nil }

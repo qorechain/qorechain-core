@@ -12,10 +12,9 @@ import (
 
 // upgradeV3_2_3StakingVesting runs the one-time state steps of the v3.2.3
 // staking and vesting area at the plan height:
-//   - module accounts that never mint or burn lose those permissions
-//     (QSR-2026-0532);
+//   - module accounts that never mint or burn lose those permissions;
 //   - the IBC client allow list drops the "*" wildcard, which admitted the
-//     09-localhost loop (QSR-2026-0346 backstop).
+//     09-localhost loop.
 func (app *QoreChainApp) upgradeV3_2_3StakingVesting(ctx sdk.Context) error {
 	if err := restrictModuleAccountPermissions(ctx, app.AccountKeeper); err != nil {
 		return err
@@ -26,7 +25,7 @@ func (app *QoreChainApp) upgradeV3_2_3StakingVesting(ctx sdk.Context) error {
 	return nil
 }
 
-// ---- QSR-2026-0532: module account least privilege --------------------------
+// ---- Module account least privilege --------------------------
 
 // leastPrivilegeModulePerms are the permissions these module accounts keep from
 // v3.2.3. None of the three ever calls MintCoins (amm and xqore only burn: the
@@ -34,14 +33,12 @@ func (app *QoreChainApp) upgradeV3_2_3StakingVesting(ctx sdk.Context) error {
 // burns.
 //
 // x/auth keeps the permissions an account was created with, and bank checks
-// the stored account, so this is applied to the stored accounts. The permission
-// table in app_config.go still carries the old grants on purpose: it is what a
-// LAZILY CREATED module account gets, and on mainnet none of the three exists
-// yet. Should one be created below the plan height (an AMM pool, say), a node
-// replaying that block on this binary must create it exactly as the previous
-// binary did. The step below creates any missing account, so from the plan
-// height the table is never consulted for these three again; drop the entries
-// from the table in a release whose replay range starts after this height.
+// the stored account, so this is applied to the stored accounts. Until v3.2.8
+// the permission table in app_config.go kept the old grants on purpose (a
+// lazily created account below the v3.2.3 height had to be created as the
+// older binary did). v3.2.9, whose replay range starts far above v3.2.3,
+// carries the reduced grants in the table too, and a new chain applies this
+// step and the IBC pin at InitChain (genesis_least_privilege.go).
 var leastPrivilegeModulePerms = []struct {
 	name  string
 	perms []string
@@ -89,7 +86,7 @@ func restrictModuleAccountPermissions(ctx sdk.Context, ak leastPrivilegeAccountS
 	return nil
 }
 
-// ---- QSR-2026-0346: no 09-localhost -----------------------------------------
+// ---- No 09-localhost -----------------------------------------
 
 type ibcClientParamStore interface {
 	GetParams(ctx sdk.Context) clienttypes.Params

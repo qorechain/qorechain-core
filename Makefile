@@ -28,7 +28,7 @@ LDFLAGS := -X github.com/cosmos/cosmos-sdk/version.Name=qorechain \
 	-X github.com/qorechain/qorechain-core/cmd/qorechaind/cmd.QoreCommit=$(COMMIT)
 
 # -trimpath keeps the build host's directory layout (module cache, GOPATH) out
-# of the binary, where it surfaced in error annotations (QSR-2026-0523).
+# of the binary, where it surfaced in error annotations.
 BUILD_FLAGS := -trimpath -ldflags '$(LDFLAGS)'
 
 ###############################################################################
@@ -37,14 +37,19 @@ BUILD_FLAGS := -trimpath -ldflags '$(LDFLAGS)'
 
 all: build
 
+# libqorepqc, the post-quantum library x/pqc links, from its source in pqc/.
+.PHONY: pqc-lib
+pqc-lib:
+	./scripts/build-pqc.sh
+
 .PHONY: build
-build:
+build: pqc-lib
 	@echo "Building $(BINARY_NAME)..."
 	@mkdir -p $(BUILD_DIR)
 	go build $(BUILD_FLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./cmd/qorechaind
 
 .PHONY: install
-install:
+install: pqc-lib
 	@echo "Installing $(BINARY_NAME)..."
 	go install $(BUILD_FLAGS) ./cmd/qorechaind
 
@@ -58,7 +63,7 @@ clean:
 ###############################################################################
 
 .PHONY: test
-test:
+test: pqc-lib
 	@echo "Running unit tests..."
 	go test ./... -count=1
 

@@ -85,6 +85,9 @@ var (
 	NewSVMModuleBasic            func() module.AppModuleBasic
 	NewSVMComputeBudgetDecorator func(keeper svmmod.SVMKeeper) sdk.AnteDecorator
 	NewSVMDeductFeeDecorator     func(keeper svmmod.SVMKeeper, bankKeeper svmmod.SVMBankKeeper) sdk.AnteDecorator
+	// NewSVMSolanaTxDecorator admits MsgSolanaTransaction (v3.2.9). It runs
+	// after the carrier's own signature and sequence checks.
+	NewSVMSolanaTxDecorator func(keeper svmmod.SVMKeeper) sdk.AnteDecorator
 
 	// RL Consensus module factories
 	NewRLConsensusKeeper      func(cdc codec.Codec, storeKey storetypes.StoreKey, logger log.Logger) rlconsensusmod.RLConsensusKeeper

@@ -11,7 +11,7 @@ import (
 // messages (UpdateChainConfig, SetVerifierBootstrap, UpdateCircuitBreakerLimits)
 // and the stored records the handlers read back. They used to check different
 // things, or nothing, so a value one of them refused could still arrive through
-// another (QSR-2026-0016, QSR-2026-0047). The rules live here, once, and every
+// another. The rules live here, once, and every
 // entry point calls the same function.
 
 // ParseStoredAmount parses an amount the module keeps in state: a running

@@ -12,7 +12,7 @@ type rdkEscrowBackfiller interface {
 }
 
 // upgradeV3_2_3Rdk is the RDK area's one-time state work at the v3.2.3 plan
-// height (QSR-2026-0513). Before v3.2.3 CreateRollup credited the per-rollup
+// height. Before v3.2.3 CreateRollup credited the per-rollup
 // escrow ledger with 0, so every rollup's ledger reads 0 and no withdrawal
 // has ever been paid. The step sets the ledger of every rollup that is not
 // stopped to its escrow figure (the stake when the record predates the

@@ -44,6 +44,24 @@ func DefaultParams() Params {
 
 // Validate checks param correctness.
 func (p Params) Validate() error {
+	// A field missing from a genesis file or an upgrade's JSON decodes as a
+	// nil value, on which IsNegative panics; refuse it as an error instead.
+	for _, d := range []struct {
+		name string
+		v    math.LegacyDec
+	}{
+		{"gas_burn_rate", p.GasBurnRate},
+		{"ai_service_burn_rate", p.AIServiceBurnRate},
+		{"bridge_burn_rate", p.BridgeBurnRate},
+		{"failed_tx_burn_rate", p.FailedTxBurnRate},
+	} {
+		if d.v.IsNil() {
+			return fmt.Errorf("%s must be set", d.name)
+		}
+	}
+	if p.ContractCreateFee.IsNil() {
+		return fmt.Errorf("contract_create_fee must be set")
+	}
 	if p.GasBurnRate.IsNegative() || p.GasBurnRate.GT(math.LegacyOneDec()) {
 		return fmt.Errorf("gas_burn_rate must be between 0 and 1, got %s", p.GasBurnRate)
 	}
@@ -84,7 +102,7 @@ func (p Params) Validate() error {
 		if tier.TxThreshold == 0 {
 			return fmt.Errorf("milestone_burn_schedule[%d]: tx_threshold must be > 0", i)
 		}
-		if !tier.BurnAmount.IsPositive() {
+		if tier.BurnAmount.IsNil() || !tier.BurnAmount.IsPositive() {
 			return fmt.Errorf("milestone_burn_schedule[%d]: burn_amount must be positive", i)
 		}
 		if i > 0 && tier.TxThreshold <= p.MilestoneBurnSchedule[i-1].TxThreshold {

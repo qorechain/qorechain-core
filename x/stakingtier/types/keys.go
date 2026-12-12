@@ -40,6 +40,13 @@ var (
 	DelegatorIndexPrefix = []byte("stakingtier/dl/")
 	ExpiryQueuePrefix    = []byte("stakingtier/exp/")
 	ClaimablePrefix      = []byte("stakingtier/claim/")
+
+	// SettleRoundKey and SettlePendingPrefix hold a settlement that runs over
+	// several blocks (stakingtier-settle-work-bound): the round record, and
+	// what each lock and validator operator is owed for it until it is
+	// credited. Neither exists outside such a round.
+	SettleRoundKey      = []byte("stakingtier/settle_round")
+	SettlePendingPrefix = []byte("stakingtier/settle_pending/")
 )
 
 // MaxLocksPerDelegator bounds the open locks one delegator may hold. Every
@@ -99,4 +106,19 @@ func ExpiryQueueEnd(now int64) []byte {
 // ClaimableKey holds what an address can claim outside its open locks.
 func ClaimableKey(addr sdk.AccAddress) []byte {
 	return append(append([]byte{}, ClaimablePrefix...), addr.Bytes()...)
+}
+
+// SettlePendingLockKey holds what lock id is owed in the running round.
+func SettlePendingLockKey(id uint64) []byte {
+	out := append([]byte{}, SettlePendingPrefix...)
+	out = append(out, 'l')
+	return append(out, u64(id)...)
+}
+
+// SettlePendingOperatorKey holds what a validator operator's self-bond is
+// owed in the running round.
+func SettlePendingOperatorKey(op sdk.AccAddress) []byte {
+	out := append([]byte{}, SettlePendingPrefix...)
+	out = append(out, 'o', byte(len(op)))
+	return append(out, op.Bytes()...)
 }

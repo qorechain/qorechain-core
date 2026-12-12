@@ -26,6 +26,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	// IBC
+	packetforward "github.com/cosmos/ibc-apps/middleware/packet-forward-middleware/v10/packetforward"
+	ratelimit "github.com/cosmos/ibc-apps/modules/rate-limiting/v10"
+	ibcwasm "github.com/cosmos/ibc-go/modules/light-clients/08-wasm/v10"
 	ibctransfer "github.com/cosmos/ibc-go/v10/modules/apps/transfer"
 	ibc "github.com/cosmos/ibc-go/v10/modules/core"
 	ibctm "github.com/cosmos/ibc-go/v10/modules/light-clients/07-tendermint"
@@ -97,6 +100,19 @@ func NewRootCmd() *cobra.Command {
 	moduleBasicManager[ibc.AppModule{}.Name()] = ibc.AppModule{}
 	moduleBasicManager[ibctransfer.AppModule{}.Name()] = ibctransfer.AppModule{}
 	moduleBasicManager[ibctm.AppModuleBasic{}.Name()] = ibctm.AppModuleBasic{}
+	// The IBC applications the app registers next to them (app/ibc_apps.go):
+	// the ICS-20 rate limiter (/ratelimit.v1.Msg*), Packet Forward Middleware
+	// and the 08-wasm light client (/ibc.lightclients.wasm.v1.Msg*). Without
+	// them the client registry, which the node's REST gateway also renders
+	// with, cannot resolve their messages: a governance proposal carrying one
+	// broke every gov proposal query, and the CLI could not build the tx.
+	// They are registered for their types only (registryOnlyBasic): a node's
+	// genesis keeps no section for them unless one is written, as before
+	// (genesisOrDefault in app/ibc_apps.go), so `init` and the genesis
+	// commands produce the same file they did.
+	for _, b := range []module.AppModuleBasic{ratelimit.AppModuleBasic{}, packetforward.AppModuleBasic{}, ibcwasm.AppModuleBasic{}} {
+		moduleBasicManager[b.Name()] = registryOnlyBasic{b}
+	}
 
 	// EVM modules
 	// The EVM basic carries the address codec its tx commands use; a zero value
@@ -174,7 +190,7 @@ func NewRootCmd() *cobra.Command {
 	// (`--key-type eth_secp256k1`) — mirrors the app-side registration in app.go.
 	evmcryptocodec.RegisterInterfaces(clientCtx.InterfaceRegistry)
 	// And on the legacy amino codecs, so simulate and keys export work for an
-	// eth_secp256k1 key (QSR-2026-0491).
+	// eth_secp256k1 key.
 	app.RegisterEthKeysOnLegacyAmino(clientCtx.LegacyAmino)
 
 	rootCmd := &cobra.Command{
@@ -304,3 +320,8 @@ func ProvideClientContext(
 
 	return clientCtx
 }
+
+// registryOnlyBasic carries a module basic's names, codec registration and
+// gateway routes, and nothing of its genesis or commands: the embedded
+// interface does not promote DefaultGenesis, ValidateGenesis or GetTxCmd.
+type registryOnlyBasic struct{ module.AppModuleBasic }

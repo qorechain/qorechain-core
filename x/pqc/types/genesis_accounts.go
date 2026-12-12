@@ -6,8 +6,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// validateGenesisAccounts checks the PQC key records a genesis imports
-// (QSR-2026-0354). InitGenesis stores them as given, so a record that names an
+// validateGenesisAccounts checks the PQC key records a genesis imports. InitGenesis stores them as given, so a record that names an
 // invalid address, repeats one, carries a key-encapsulation algorithm or a key
 // of the wrong size would otherwise lock that account from the first block.
 //
@@ -20,10 +19,10 @@ func validateGenesisAccounts(accounts []PQCAccountInfo) error {
 		if _, err := sdk.AccAddressFromBech32(a.Address); err != nil {
 			return ErrInvalidKeyLength.Wrapf("genesis PQC account %d: address %q: %v", i, a.Address, err)
 		}
-		if seen[a.Address] {
+		if seen[canonicalAddrKey(a.Address)] {
 			return ErrAccountAlreadyExists.Wrapf("duplicate genesis PQC account %s", a.Address)
 		}
-		seen[a.Address] = true
+		seen[canonicalAddrKey(a.Address)] = true
 
 		switch a.KeyType {
 		case KeyTypeHybrid, KeyTypePQCOnly:
@@ -43,6 +42,13 @@ func validateGenesisAccounts(accounts []PQCAccountInfo) error {
 		}
 		if a.MigrationAlgorithmID.IsKEM() {
 			return ErrInvalidAlgorithm.Wrapf("genesis PQC account %s: migration to key-encapsulation algorithm %s", a.Address, a.MigrationAlgorithmID)
+		}
+		// possession_proven says the record's current key signed a proof
+		// that its holder has the secret. A record with no usable key (no
+		// public key, or classical_only) has no key to have proven, and
+		// consumers that require a proven key must not accept it.
+		if a.PossessionProven && IsRepairableRecord(a) {
+			return ErrInvalidKeyLength.Wrapf("genesis PQC account %s: possession_proven is set on a record that holds no post-quantum key", a.Address)
 		}
 		for _, h := range a.RetiredKeyHashes {
 			if len(h) != 32 {

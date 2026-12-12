@@ -15,8 +15,7 @@ var (
 )
 
 // RegisterEthKeysOnLegacyAmino teaches the SDK's global legacy amino codec
-// (legacy.Cdc), and any codec passed in, the eth_secp256k1 key types
-// (QSR-2026-0491).
+// (legacy.Cdc), and any codec passed in, the eth_secp256k1 key types.
 //
 // The app registered those types on the proto InterfaceRegistry only. The
 // SDK's ConsumeTxSizeGasDecorator, in simulate, amino-encodes a StdSignature

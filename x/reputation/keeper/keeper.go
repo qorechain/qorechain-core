@@ -45,6 +45,19 @@ type Keeper struct {
 	// when a failed expedited proposal is converted to a regular one and
 	// keeps its votes open; that call must not settle participation.
 	proposalStillVoting func(ctx sdk.Context, proposalID uint64) bool
+	// govPartComplete answers, per block and from chain state, whether
+	// scoring v2 keeps the participation and slashes of a validator that has
+	// no record yet (reputation-gov-participation-complete).
+	// Nil means off.
+	govPartComplete func(ctx sdk.Context) bool
+	// govPartQuorum answers, per block and from chain state, whether only
+	// proposals that reached quorum count in the participation windows
+	// (reputation-gov-participation-quorum). Nil means off.
+	govPartQuorum func(ctx sdk.Context) bool
+	// proposalReachedQuorum reports whether a proposal whose voting period
+	// has ended reached quorum in its final tally. Read only with
+	// govPartQuorum on.
+	proposalReachedQuorum func(ctx sdk.Context, proposalID uint64) bool
 }
 
 // NewKeeper creates a new reputation keeper.
@@ -84,7 +97,7 @@ func (k Keeper) GetParams(ctx sdk.Context) types.ReputationParams {
 }
 
 // SetParams validates and stores the parameters. An invalid set is refused and
-// nothing is written (QSR-2026-0601). Its callers are InitGenesis, whose input
+// nothing is written. Its callers are InitGenesis, whose input
 // genesis validation already holds to the same rule, and any future governance
 // path.
 func (k Keeper) SetParams(ctx sdk.Context, params types.ReputationParams) error {
@@ -409,11 +422,14 @@ func (k Keeper) InitGenesis(ctx sdk.Context, gs types.GenesisState) {
 		}
 		k.SetValidatorReputation(ctx, val)
 	}
+	k.importGovParticipation(ctx, gs.GovParticipation, gs.GovVotes)
 }
 
 func (k Keeper) ExportGenesis(ctx sdk.Context) *types.GenesisState {
 	return &types.GenesisState{
-		Params:     k.GetParams(ctx),
-		Validators: k.GetAllValidatorReputations(ctx),
+		Params:           k.GetParams(ctx),
+		Validators:       k.GetAllValidatorReputations(ctx),
+		GovParticipation: k.exportGovParticipation(ctx),
+		GovVotes:         k.exportGovVotes(ctx),
 	}
 }

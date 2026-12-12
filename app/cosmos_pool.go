@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -20,7 +21,11 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	evmtypes "github.com/cosmos/evm/x/vm/types"
+
+	gasabstractionmod "github.com/qorechain/qorechain-core/x/gasabstraction"
 )
 
 // DefaultCosmosMempoolMaxTxs caps the app-side Cosmos transaction pool. It
@@ -46,7 +51,8 @@ func feePerGasPriority(amount math.Int, gas uint64) math.Int {
 
 // cosmosTxPriority is the priority of a Cosmos tx in the app-side pool: fee
 // in the EVM denom per unit of gas wanted, on the 18-decimal scale
-// (feePerGasPriority). The same value is handed to the cosmos/evm pool and to
+// (feePerGasPriority); a converted non-native fee counts as the native amount
+// the conversion paid. The same value is handed to the cosmos/evm pool and to
 // the evicting wrapper, so both rank entries identically.
 func cosmosTxPriority(evmDenom func(ctx sdk.Context) string) sdkmempool.TxPriority[math.Int] {
 	return sdkmempool.TxPriority[math.Int]{
@@ -55,6 +61,12 @@ func cosmosTxPriority(evmDenom func(ctx sdk.Context) string) sdkmempool.TxPriori
 			feeTx, ok := tx.(sdk.FeeTx)
 			if !ok || feeTx.GetGas() == 0 {
 				return math.ZeroInt()
+			}
+			// A fee paid in another token and converted by the ante handler
+			// ranks by what the conversion paid in the native denom: CheckTx inserts with the post-ante context,
+			// which carries it. Without it the tx ranked as if it paid nothing.
+			if paid, ok := gasabstractionmod.ConvertedFee(ctx); ok && paid.IsPositive() {
+				return feePerGasPriority(paid, feeTx.GetGas())
 			}
 			found, coin := feeTx.GetFee().Find(evmDenom(ctx))
 			if !found {
@@ -89,6 +101,10 @@ type poolKey struct {
 type poolEntry struct {
 	tx       sdk.Tx
 	priority math.Int
+	// hash is sha256 of the bytes CheckTx inserted (hasHash false when the
+	// insert carried none): what a recheck of those bytes looks up.
+	hash    [32]byte
+	hasHash bool
 }
 
 // senderEntries is one sender's indexed txs and the tail item (its highest
@@ -118,7 +134,7 @@ func tailLess(a, b tailItem) bool {
 }
 
 // evictingMempool wraps the unified EVM+Cosmos mempool so that a full Cosmos
-// pool does not lock out fee-paying users (QSR-2026-0286).
+// pool does not lock out fee-paying users.
 //
 // The Cosmos side is a PriorityNonceMempool bounded by MaxTx. When it is full
 // it refuses every new tx, so a spammer who fills it at the floor price would
@@ -143,6 +159,8 @@ type evictingMempool struct {
 	mtx     sync.Mutex
 	entries map[string]*senderEntries
 	tails   *btree.BTreeG[tailItem]
+	// byHash indexes the entries by the sha256 of their CheckTx bytes.
+	byHash map[[32]byte]poolKey
 }
 
 var _ sdkmempool.ExtMempool = (*evictingMempool)(nil)
@@ -155,6 +173,7 @@ func newEvictingMempool(inner sdkmempool.ExtMempool, priority sdkmempool.TxPrior
 		logger:     logger,
 		entries:    make(map[string]*senderEntries),
 		tails:      btree.NewG(8, tailLess),
+		byHash:     make(map[[32]byte]poolKey),
 	}
 }
 
@@ -283,7 +302,18 @@ func (m *evictingMempool) record(ctx context.Context, tx sdk.Tx) {
 		se = &senderEntries{nonces: make(map[uint64]poolEntry)}
 		m.entries[k.sender] = se
 	}
-	se.nonces[k.nonce] = poolEntry{tx: tx, priority: m.priorityOf(ctx, tx)}
+	e := poolEntry{tx: tx, priority: m.priorityOf(ctx, tx)}
+	if sdkCtx, isSDK := ctx.(sdk.Context); isSDK && len(sdkCtx.TxBytes()) > 0 {
+		e.hash, e.hasHash = sha256.Sum256(sdkCtx.TxBytes()), true
+	}
+	// A replacement at the same sender and nonce takes the old bytes' place.
+	if old, had := se.nonces[k.nonce]; had && old.hasHash {
+		delete(m.byHash, old.hash)
+	}
+	se.nonces[k.nonce] = e
+	if e.hasHash {
+		m.byHash[e.hash] = k
+	}
 	m.retail(k.sender, se, ok)
 }
 
@@ -292,8 +322,12 @@ func (m *evictingMempool) forget(k poolKey) {
 	if !ok {
 		return
 	}
-	if _, ok := se.nonces[k.nonce]; !ok {
+	e, ok := se.nonces[k.nonce]
+	if !ok {
 		return
+	}
+	if e.hasHash {
+		delete(m.byHash, e.hash)
 	}
 	delete(se.nonces, k.nonce)
 	if len(se.nonces) == 0 {
@@ -388,4 +422,110 @@ func recoveringCheckTxHandler(inner sdk.CheckTxHandler, logger log.Logger) sdk.C
 		}()
 		return inner(runTx, req)
 	}
+}
+
+// errNotInAppMempool answers a recheck of a transaction the application
+// mempool no longer holds. Node-local: it only decides what this node's
+// consensus-engine mempool keeps.
+var errNotInAppMempool = sdkerrors.ErrInvalidRequest.Wrap(
+	"the transaction is no longer in this node's application mempool (removed by a block proposal, " +
+		"a capacity eviction or the EVM pool); it is dropped from the consensus engine's mempool")
+
+// holdsCosmosTx reports whether the Cosmos side of the pool holds exactly
+// these bytes: a hash recorded at insert, or, for an entry inserted without
+// bytes, the same sender and nonce.
+func (m *evictingMempool) holdsCosmosTx(txBytes []byte, tx sdk.Tx) bool {
+	m.mtx.Lock()
+	defer m.mtx.Unlock()
+	if _, ok := m.byHash[sha256.Sum256(txBytes)]; ok {
+		return true
+	}
+	if tx == nil {
+		return false
+	}
+	k, err := m.key(tx)
+	if err != nil {
+		return false
+	}
+	se, ok := m.entries[k.sender]
+	if !ok {
+		return false
+	}
+	e, ok := se.nonces[k.nonce]
+	return ok && !e.hasHash
+}
+
+// recheckEvictsAbsent ends, on recheck, the life of a transaction that the
+// consensus engine's mempool still holds but the application mempool (the
+// only source of this node's proposals) has dropped. The consensus engine keeps a
+// transaction until it is included or fails a recheck, and the SDK's recheck
+// never inserts into the application mempool; so a transaction that the
+// proposal handler removed as invalid in one proposal, that the evicting
+// wrapper displaced for a better-paying one, or that the EVM pool dropped,
+// stayed in the engine's mempool forever: never proposed by this node, never
+// rechecked away, and holding the sender's sequence in the CheckTx state
+// (a load run left about 4,760 such transactions on every node).
+//
+// The answer is a refusal without running the transaction (the CheckTx state
+// is not advanced for it). Only recheck is affected: a new transaction runs
+// as before and is inserted by baseapp. CheckTx is node-local; nothing here
+// reaches DeliverTx, FinalizeBlock or a proposal's contents.
+func recheckEvictsAbsent(inner sdk.CheckTxHandler, mp *evictingMempool, decode sdk.TxDecoder,
+	evmHas func(common.Hash) bool, logger log.Logger) sdk.CheckTxHandler {
+	return func(runTx sdk.RunTx, req *abci.RequestCheckTx) (*abci.ResponseCheckTx, error) {
+		if req == nil || req.Type != abci.CheckTxType_Recheck || mp == nil || mp.inAppPool(req.Tx, decode, evmHas) {
+			return inner(runTx, req)
+		}
+		logger.Debug("recheck: transaction no longer in the application mempool, evicted",
+			"tx_hash", fmt.Sprintf("%X", cmttypes.Tx(req.Tx).Hash()))
+		return sdkerrors.ResponseCheckTxWithEvents(errNotInAppMempool, 0, 0, nil, false), nil
+	}
+}
+
+// inAppPool reports whether the application mempool holds txBytes: the
+// Cosmos side by the bytes CheckTx inserted, the EVM side (one
+// MsgEthereumTx, the rule ExperimentalEVMMempool routes by) by the Ethereum
+// transaction's hash in the EVM pool. Bytes that do not decode were never
+// admitted, so they are not held.
+func (m *evictingMempool) inAppPool(txBytes []byte, decode sdk.TxDecoder, evmHas func(common.Hash) bool) bool {
+	if m.holdsCosmosTx(txBytes, nil) {
+		return true
+	}
+	if decode == nil {
+		return true // cannot tell: keep the old behaviour
+	}
+	tx, err := decode(txBytes)
+	if err != nil {
+		return false
+	}
+	if isEVMTx(tx) {
+		if evmHas == nil {
+			return true
+		}
+		msg := tx.GetMsgs()[0].(*evmtypes.MsgEthereumTx)
+		return evmHas(msg.AsTransaction().Hash())
+	}
+	return m.holdsCosmosTx(txBytes, tx)
+}
+
+// AppMempoolHoldsHash reports whether this node's application mempool holds
+// the Cosmos transaction whose CheckTx bytes have sha256 h, by the index
+// alone (the relayer keeps the hash of every carrier it tracks, which
+// CheckTx always inserts with its bytes): the same answer a recheck of
+// those bytes gets (recheckEvictsAbsent). known is false when the node runs
+// without the indexing pool (no application mempool). Node-local and
+// read-only: the SVM relayer asks it to tell a carrier that is in the
+// mempool from a copy the consensus engine's cache only remembers
+// (keep-invalid-txs-in-cache), without broadcasting. It describes this
+// node's mempool only: a relayer sending to another node's RPC
+// (svm-rpc.relayer-node not on a loopback address) does not use it.
+func (app *QoreChainApp) AppMempoolHoldsHash(h [32]byte) (held, known bool) {
+	mp, ok := app.Mempool().(*evictingMempool)
+	if !ok || mp == nil {
+		return false, false
+	}
+	mp.mtx.Lock()
+	defer mp.mtx.Unlock()
+	_, held = mp.byHash[h]
+	return held, true
 }

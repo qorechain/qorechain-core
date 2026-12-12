@@ -6,6 +6,7 @@ option go_package = "github.com/qorechain/qorechain-core/x/bridge/types";
 import "cosmos/msg/v1/msg.proto";
 import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
+import "qorechain/bridge/v1/qcb.proto";
 
 // Msg defines the bridge module's transaction service.
 service Msg {
@@ -44,6 +45,23 @@ service Msg {
   // Signed by the bridge_admin key, a qcb_bridge licence holder, or governance.
   // Before it existed the limits could only be set in genesis.
   rpc UpdateCircuitBreakerLimits(MsgUpdateCircuitBreakerLimits) returns (MsgUpdateCircuitBreakerLimitsResponse);
+
+  // QCB v3.2.9 (qcb-* protocol switches; refused below them). Formats in
+  rpc QCBAttest(MsgQCBAttest) returns (MsgQCBAttestResponse);
+  rpc QCBWithdraw(MsgQCBWithdraw) returns (MsgQCBWithdrawResponse);
+  rpc QCBReleaseSignature(MsgQCBReleaseSignature) returns (MsgQCBReleaseSignatureResponse);
+  rpc QCBSetRoute(MsgQCBSetRoute) returns (MsgQCBSetRouteResponse);
+  rpc QCBSetAsset(MsgQCBSetAsset) returns (MsgQCBSetAssetResponse);
+  rpc QCBSetParams(MsgQCBSetParams) returns (MsgQCBSetParamsResponse);
+  rpc QCBCancelPendingChange(MsgQCBCancelPendingChange) returns (MsgQCBCancelPendingChangeResponse);
+  rpc QCBGuardianAction(MsgQCBGuardianAction) returns (MsgQCBGuardianActionResponse);
+  rpc QCBResolveChallenge(MsgQCBResolveChallenge) returns (MsgQCBResolveChallengeResponse);
+  rpc QCBProveDeposit(MsgQCBProveDeposit) returns (MsgQCBProveDepositResponse);
+  rpc QCBEthBootstrap(MsgQCBEthBootstrap) returns (MsgQCBEthBootstrapResponse);
+  rpc QCBCancelWithdrawal(MsgQCBCancelWithdrawal) returns (MsgQCBCancelWithdrawalResponse);
+  rpc QCBProveNotReleased(MsgQCBProveNotReleased) returns (MsgQCBProveNotReleasedResponse);
+  rpc QCBFinaliseDeposit(MsgQCBFinaliseDeposit) returns (MsgQCBFinaliseDepositResponse);
+  rpc QCBSweepFees(MsgQCBSweepFees) returns (MsgQCBSweepFeesResponse);
 }
 
 // MsgUpdateChainConfig sets/replaces a chain's bridge configuration. Empty

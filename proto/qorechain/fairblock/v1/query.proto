@@ -1,0 +1,23 @@
+syntax = "proto3";
+package qorechain.fairblock.v1;
+
+option go_package = "github.com/qorechain/qorechain-core/x/fairblock/types";
+
+import "google/api/annotations.proto";
+
+// Query is the FairBlock module's read-only query service.
+service Query {
+  // Config returns the module configuration.
+  rpc Config(QueryConfigRequest) returns (QueryConfigResponse) {
+    option (google.api.http).get = "/qorechain/fairblock/v1/config";
+  }
+}
+
+message QueryConfigRequest {}
+
+message QueryConfigResponse {
+  bool enabled = 1;
+  int64 tibe_threshold = 2;
+  int64 decryption_delay = 3;
+  int64 max_encrypted_size = 4;
+}

@@ -8,7 +8,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// QSR-2026-0162: the proposer reward is the flat amount below the switch (the
+// The proposer reward is the flat amount below the switch (the
 // six historical rewards replay unchanged) and min(amount, uqor deposit) above.
 func TestProposalRewardBoundedByDeposit(t *testing.T) {
 	defer func(prev, own func(sdk.Context) bool) {

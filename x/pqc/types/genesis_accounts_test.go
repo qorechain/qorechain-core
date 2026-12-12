@@ -7,7 +7,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// QSR-2026-0354: genesis checks the PQC account records it imports, and
+// Genesis checks the PQC account records it imports, and
 // still accepts what a live chain can export.
 func TestGenesisValidatesAccounts(t *testing.T) {
 	addr := sdk.AccAddress(bytes.Repeat([]byte{4}, 20)).String()

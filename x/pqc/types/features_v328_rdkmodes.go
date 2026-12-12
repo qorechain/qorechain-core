@@ -2,7 +2,7 @@ package types
 
 // v3.2.8 RDK settlement modes: safe optimistic rollups, the STARK statement
 // gate and private (encapsulated) rollups. Design:
-// handoff-v328/RDK-DATA-BASED-DESIGN.md, sections 11-14. Below the v3.2.8 plan
+// sections 11-14. Below the v3.2.8 plan
 // height all three are off and nothing new is accepted or written.
 const (
 	// FeatureRDKOptimisticReexec serves optimistic rollups with the

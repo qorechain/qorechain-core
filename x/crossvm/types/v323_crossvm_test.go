@@ -7,7 +7,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/crossvm/types"
 )
 
-// QSR-2026-0379: the CLI builds MsgCrossVMCall without a source lane, because the
+// The CLI builds MsgCrossVMCall without a source lane, because the
 // chain derives it. The placeholder it now fills in must pass ValidateBasic for
 // every target lane, so the documented flow is no longer refused client side and
 // in ante.
@@ -33,7 +33,7 @@ func TestPlaceholderSourceVMPassesValidateBasic(t *testing.T) {
 	}
 }
 
-// QSR-2026-0395: the bridge allowlist matches exact "<vm>:<contract>" entries,
+// The bridge allowlist matches exact "<vm>:<contract>" entries,
 // and an empty list allows nothing.
 func TestBridgeTargetAllowed(t *testing.T) {
 	p := types.DefaultParams()

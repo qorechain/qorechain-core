@@ -149,6 +149,22 @@ func (cfg GasAbstractionConfig) Validate() error {
 	return parseNonNegInt("block_conversion_cap", cfg.BlockConversionCap)
 }
 
+// ValidateUniqueDenoms refuses a configuration that lists the same fee denom
+// more than once. The conversion reads only the first entry for a denom
+// (Token), so a second one was configuration that never applied. Checked at
+// genesis and, from FeatureGasAbstractionUniqueDenoms, when a configuration
+// is stored.
+func (cfg GasAbstractionConfig) ValidateUniqueDenoms() error {
+	seen := make(map[string]struct{}, len(cfg.AcceptedTokens))
+	for _, t := range cfg.AcceptedTokens {
+		if _, dup := seen[t.Denom]; dup {
+			return fmt.Errorf("accepted token %s is listed more than once", t.Denom)
+		}
+		seen[t.Denom] = struct{}{}
+	}
+	return nil
+}
+
 func (t AcceptedFeeToken) validateSource(native string) error {
 	switch t.PriceSource {
 	case "":

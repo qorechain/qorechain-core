@@ -1,0 +1,39 @@
+[package]
+name = "qorepqc"
+version = "0.6.0"
+edition = "2024"
+description = "QoreChain PQC Algorithm Agility Framework — Dilithium-5 + ML-KEM-1024 with dynamic dispatch"
+license = "Proprietary"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+name = "qorepqc"
+
+[dependencies]
+# Standards-only PQC: the same audited FIPS implementations used by the public
+# qorechain-pqc library, so on-chain signatures/KEM are byte-compatible with it
+# (and with @noble / any standard wallet tooling).
+#   fips204 — FIPS-204 ML-DSA-87  (replaces the non-standard pqcrypto-dilithium 0.5)
+#   fips203 — FIPS-203 ML-KEM-1024
+fips204 = "0.4"
+fips203 = "0.4"
+rand = { version = "0.10", features = ["chacha"] }
+hkdf = "0.12"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+# The source fingerprint (build.rs, v3.2.9): the same sha2 the crate already
+# locks, so Cargo.lock is unchanged.
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+# Unwind, not abort: every exported function catches a panic and returns
+# PQCError::InternalError instead (see ffi_guard in src/lib.rs). With abort a
+# panic anywhere under an FFI call would take the whole node down, and
+# catch_unwind cannot catch it. Valid inputs take the same path either way.
+panic = "unwind"

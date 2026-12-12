@@ -12,5 +12,5 @@ import (
 
 // startSVMRPCIfEnabled is a no-op in the community build: the Solana-compatible
 // JSON-RPC server (x/svm/rpc) ships only in the full build. The full-build
-// implementation is overlaid from qorechain-proprietary.
+// implementation is in the network build.
 func startSVMRPCIfEnabled(_ log.Logger, _ *app.QoreChainApp, _ servertypes.AppOptions) {}

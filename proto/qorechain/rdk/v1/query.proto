@@ -57,6 +57,10 @@ service Query {
   rpc SubmitterBond(QuerySubmitterBondRequest) returns (QuerySubmitterBondResponse) {
     option (google.api.http).get = "/qorechain/rdk/v1/submitter_bond/{rollup_id}/{submitter}";
   }
+  // SuggestProfile returns the rollup profile suggested for a use case.
+  rpc SuggestProfile(QuerySuggestProfileRequest) returns (QuerySuggestProfileResponse) {
+    option (google.api.http).get = "/qorechain/rdk/v1/suggest_profile/{use_case}";
+  }
 }
 
 // ParamsView is the query-facing view of the module parameters.
@@ -280,4 +284,12 @@ message QuerySubmitterBondResponse {
   // still waiting for finality (submitted, not yet finalized or rejected), 0
   // when none. A submitter can have at most a fixed number pending at once.
   uint64 pending = 4;
+}
+
+message QuerySuggestProfileRequest {
+  string use_case = 1;
+}
+
+message QuerySuggestProfileResponse {
+  string profile = 1;
 }

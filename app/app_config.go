@@ -99,7 +99,11 @@ var (
 		{Account: "wasm", Permissions: []string{authtypes.Burner}},
 		// Tokenomics modules
 		{Account: "burn", Permissions: []string{authtypes.Burner}},
-		{Account: "xqore", Permissions: []string{authtypes.Minter, authtypes.Burner}},
+		// xqore only burns (the exit penalty). Minter was dropped from the
+		// stored account by the v3.2.3 handler and from this
+		// table in v3.2.9, whose replay range starts far above v3.2.3, so a
+		// new chain starts with the same grants.
+		{Account: "xqore", Permissions: []string{authtypes.Burner}},
 		{Account: "inflation", Permissions: []string{authtypes.Minter}},
 		// multilayer holds layer creators' registration stakes until the layer
 		// is decommissioned; no mint or burn.
@@ -107,7 +111,7 @@ var (
 		// BURNS on withdrawal, but had no account here at all, so the first
 		// deposit on an activated route would have failed at MintCoins with
 		// "module account bridge does not exist" and left the operation stuck
-		// pending with the counterparty funds locked (QSR-2026-0225). Nothing
+		// pending with the counterparty funds locked. Nothing
 		// has ever reached that path: zero routes are active and the derived
 		// address qor1zlefkpe3g0vvm9a4h0jf9000lmqutlh90ut59e has never existed
 		// or held a coin on either network, so adding it changes no history.
@@ -125,9 +129,12 @@ var (
 		{Account: "fairblock"},
 		{Account: "gasabstraction"},
 		// v1.3.0 modules
-		{Account: "rdk", Permissions: []string{authtypes.Minter, authtypes.Burner}},
+		// rdk neither mints nor burns (v3.2.3 ; table since v3.2.9).
+		{Account: "rdk"},
 		// v3.0.0 modules
-		{Account: "amm", Permissions: []string{authtypes.Minter, authtypes.Burner}},
+		// amm only burns (the pool creation fee) (v3.2.3 ; table
+		// since v3.2.9).
+		{Account: "amm", Permissions: []string{authtypes.Burner}},
 		// SVM custodies PDA/program lamports as native QOR; NO mint/burn — the
 		// module account only holds coins debited from wallet accounts, so the
 		// total supply invariant is preserved (lamports are never minted).
@@ -224,6 +231,10 @@ var (
 					"rdk",
 					"lightnode",
 					"license",
+					// QCB queue: deposits past their challenge window and admin
+					// changes past their timelock (a no-op below the v3.2.9
+					// qcb-routes switch).
+					"bridge",
 					// Release the delegation locks whose end has come (a
 					// no-op below the v3.2.4 staking-tiers switch).
 					"stakingtier",

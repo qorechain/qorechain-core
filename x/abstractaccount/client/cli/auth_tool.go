@@ -285,7 +285,7 @@ func CmdAuthSignEVM() *cobra.Command {
 			defer wipe(priv)
 			// From the abstractaccount-hardening protocol feature the chain
 			// verifies the v2 digest, which binds the gas limit the relayer
-			// must then submit unchanged (QSR-2026-0474). --gas-limit selects
+			// must then submit unchanged. --gas-limit selects
 			// it; without the flag the v1 digest is signed, as before.
 			gasLimit, err := cmd.Flags().GetUint64(flagAuthGasLimit)
 			if err != nil {

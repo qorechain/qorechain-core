@@ -47,7 +47,7 @@ func (f fakeLicenseKeeper) GetLicenseHolders(_ sdk.Context, featureID string) ([
 
 func (f fakeLicenseKeeper) Logger() log.Logger { return log.NewNopLogger() }
 
-// TestQueryActiveHonoursExpiry pins QSR-2026-0041: Check, Holders and List
+// TestQueryActiveHonoursExpiry checks Check, Holders and List
 // report a grant active only while it is not suspended and not expired at the
 // served height, the same predicate the on-chain gate uses.
 func TestQueryActiveHonoursExpiry(t *testing.T) {

@@ -32,6 +32,9 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 		&MsgRegisterPQCMultisig{},
 		// EVM execution limits, governance only (v3.2.8).
 		&MsgUpdateEVMLimits{},
+		// SVM-lane authorisation window (v3.2.9).
+		&MsgOpenSVMWindow{},
+		&MsgCloseSVMWindow{},
 	)
 
 	// PQCHybridSignature is a TX extension option carried in
@@ -60,6 +63,8 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgDisableAlgorithm{}, "pqc/MsgDisableAlgorithm", nil)
 	cdc.RegisterConcrete(&MsgOpenEVMWindow{}, "pqc/MsgOpenEVMWindow", nil)
 	cdc.RegisterConcrete(&MsgCloseEVMWindow{}, "pqc/MsgCloseEVMWindow", nil)
+	cdc.RegisterConcrete(&MsgOpenSVMWindow{}, "pqc/MsgOpenSVMWindow", nil)
+	cdc.RegisterConcrete(&MsgCloseSVMWindow{}, "pqc/MsgCloseSVMWindow", nil)
 	cdc.RegisterConcrete(&MsgAuthorizeEVMDelegation{}, "pqc/MsgAuthorizeEVMDelegation", nil)
 	cdc.RegisterConcrete(&MsgClearEVMDelegation{}, "pqc/MsgClearEVMDelegation", nil)
 	cdc.RegisterConcrete(&MsgRegisterKEMKey{}, "pqc/MsgRegisterKEMKey", nil)

@@ -9,7 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// v3.2.2 spending policy (QSR-2026-0037, 0088, 0184, 0226): the parts of a
+// v3.2.2 spending policy: the parts of a
 // SpendingRule that clients author and the chain validates. Enforcement lives in
 // the keeper.
 
@@ -113,6 +113,55 @@ func ParseLimitAmount(s string) (sdkmath.Int, error) {
 	return v, nil
 }
 
+// ParseLimitAmountDecimal parses a DenomLimit amount as a plain base-10
+// integer (FeatureAASpendingLimitDecimal): digits only, "" meaning zero.
+// ParseLimitAmount detects a base from the prefix ("0x10" is 16, "0100" is
+// 64, "0b1" is 1) and accepts "_" separators, so a limit written with a
+// leading zero bounded far less than its author read; this reads what the
+// digits say in base 10 and refuses anything else.
+func ParseLimitAmountDecimal(s string) (sdkmath.Int, error) {
+	if s == "" {
+		return sdkmath.ZeroInt(), nil
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return sdkmath.Int{}, fmt.Errorf("limit %q is not a non-negative decimal integer", s)
+		}
+	}
+	// Without leading zeros a digit string carries no base prefix, so the
+	// SDK parser reads it in base 10.
+	digits := strings.TrimLeft(s, "0")
+	if digits == "" {
+		return sdkmath.ZeroInt(), nil
+	}
+	v, ok := sdkmath.NewIntFromString(digits)
+	if !ok {
+		return sdkmath.Int{}, fmt.Errorf("limit %q is not a non-negative decimal integer", s)
+	}
+	return v, nil
+}
+
+// ValidateLimitAmountsCanonical refuses, for a new rule, a per-denom limit
+// that is not written in canonical decimal: digits only and no leading zero
+// ("0" itself and "" are accepted). It runs at save time from
+// FeatureAASpendingLimitDecimal, so a stored rule always means what it says.
+func ValidateLimitAmountsCanonical(rule SpendingRule) error {
+	for _, dl := range rule.DenomLimits {
+		if dl == nil {
+			continue
+		}
+		for _, a := range []string{dl.PerTxLimit, dl.DailyLimit} {
+			if a == "" || a == "0" {
+				continue
+			}
+			if _, err := ParseLimitAmountDecimal(a); err != nil || a[0] == '0' {
+				return fmt.Errorf("denom %s: limit %q must be a decimal integer without a sign, prefix or leading zero", dl.Denom, a)
+			}
+		}
+	}
+	return nil
+}
+
 // ValidateSpendingPolicy checks the v3.2.2 parts of a rule: the allowed EVM
 // calls, the per-denom limits and the number of listed ERC-20 tokens. A rule
 // that uses none of them passes unchanged.
@@ -178,8 +227,7 @@ func sdkValidateDenomOrEVM(d string) error {
 // DenomLimitBoundsNothing reports whether a denom_limits entry sets neither a
 // per-tx nor a daily amount ("" and "0" both mean no limit of that kind). Such
 // an entry still replaces the rule's per_tx_limit and daily_limit for its
-// denom, so under the v3.2.2 check it made that denom unbounded
-// (QSR-2026-0611). An entry whose amounts do not parse is not reported here;
+// denom, so under the v3.2.2 check it made that denom unbounded. An entry whose amounts do not parse is not reported here;
 // ValidateSpendingPolicy refuses it.
 func DenomLimitBoundsNothing(dl *DenomLimit) bool {
 	if dl == nil {
@@ -223,6 +271,21 @@ func ValidateEVMDenom(denom string) error {
 	return nil
 }
 
+// MaxAllowedDenoms bounds the allowed_denoms list of one spending rule
+// (FeatureAAAllowedDenomsCap). Every spend walks the list,
+// and a rule saved with an unbounded one made each execution pay for it.
+const MaxAllowedDenoms = 64
+
+// ValidateAllowedDenomsCount refuses a rule listing more than
+// MaxAllowedDenoms denoms. It is a save-time check, applied by the message
+// server from the switch and never in ValidateBasic.
+func ValidateAllowedDenomsCount(rule SpendingRule) error {
+	if n := len(rule.AllowedDenoms); n > MaxAllowedDenoms {
+		return fmt.Errorf("allowed_denoms lists %d denoms, at most %d are allowed", n, MaxAllowedDenoms)
+	}
+	return nil
+}
+
 // RuleBoundsSomething reports whether a rule carries at least one real bound:
 // a per-tx or daily limit, a denom list, an allowed EVM call list, or a
 // denom_limits entry with a positive amount.
@@ -238,7 +301,7 @@ func RuleBoundsSomething(rule SpendingRule) bool {
 	return false
 }
 
-// ValidateSpendingRuleBounds is the save-time check of QSR-2026-0611, run by
+// ValidateSpendingRuleBounds is the save-time check, run by
 // the message server under FeatureAASpendingRuleBounds and never in
 // ValidateBasic, so transactions already in the chain's history replay as
 // they did. It refuses:

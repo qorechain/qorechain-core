@@ -30,5 +30,8 @@ func (gs GenesisState) Validate() error {
 	default:
 		return ErrInvalidConfig.Wrapf("anomaly_action %q, expected %q or %q", gs.Config.AnomalyAction, AnomalyActionFlag, AnomalyActionReject)
 	}
-	return nil
+	// The same checks a configuration update runs (NaN thresholds, an empty
+	// routing strategy, negative rate limits), so a genesis file cannot
+	// install a configuration no update could.
+	return gs.Config.Validate()
 }

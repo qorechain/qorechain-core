@@ -29,7 +29,7 @@ func homeWithGenesis(t *testing.T, chainID string) string {
 	return home
 }
 
-// TestResolveEVMChainID pins QSR-2026-0151 over chain-id source (flag, genesis,
+// TestResolveEVMChainID checks source (flag, genesis,
 // none) x override (unset, matching, mismatching, garbage) x network (known,
 // unknown).
 func TestResolveEVMChainID(t *testing.T) {

@@ -1,5 +1,3 @@
-//go:build full
-
 package pqc_test
 
 import (

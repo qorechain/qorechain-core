@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 
+	errorsmod "cosmossdk.io/errors"
 	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/module"
 
 	"github.com/CosmWasm/wasmd/x/wasm"
@@ -40,7 +42,8 @@ func (app *QoreChainApp) wasmCodeFilter() *wasmfilter.Filter {
 			WithLoadPricing(app.featureSwitch(pqctypes.FeatureWasmCodeLoadPriced), app.wasmCodePinned).
 			WithCompiledSizeCharge(app.featureSwitch(pqctypes.FeatureWasmUploadCompiledSize)).
 			WithShapeBounds(app.featureSwitch(pqctypes.FeatureWasmModuleShapeBounds)).
-			WithCallSetupPricing(app.featureSwitch(pqctypes.FeatureWasmCallSetupPriced))
+			WithCallSetupPricing(app.featureSwitch(pqctypes.FeatureWasmCallSetupPriced)).
+			WithInstantiateConfigGuard(app.wasmInstantiateConfigGuard)
 	}
 	return app.codeFilter
 }
@@ -78,4 +81,28 @@ func (app *QoreChainApp) wasmCodePinned(ctx sdk.Context, checksum []byte) bool {
 		}
 	}
 	return false
+}
+
+// wasmInstantiateConfigGuard decides a MsgUpdateInstantiateConfig from
+// wasm-instantiate-config-narrow-only: the governance authority sets any
+// permission, anyone else (the code's creator; wasmd checks that) may only
+// narrow the code's current permission. Below the switch it decides nothing.
+// A message wasmd refuses anyway (no permission, unknown code) is left to it.
+func (app *QoreChainApp) wasmInstantiateConfigGuard(ctx sdk.Context, msg *wasmtypes.MsgUpdateInstantiateConfig) error {
+	if !app.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureWasmInstantiateConfigNarrowOnly) {
+		return nil
+	}
+	if msg.NewInstantiatePermission == nil || msg.Sender == app.WasmKeeper.GetAuthority() {
+		return nil
+	}
+	info := app.WasmKeeper.GetCodeInfo(ctx, msg.CodeID)
+	if info == nil {
+		return nil
+	}
+	if !msg.NewInstantiatePermission.IsSubset(info.InstantiateConfig) {
+		return errorsmod.Wrapf(sdkerrors.ErrUnauthorized,
+			"code %d: only governance can widen an instantiate permission (%s to %s); its creator may only narrow it",
+			msg.CodeID, info.InstantiateConfig.Permission, msg.NewInstantiatePermission.Permission)
+	}
+	return nil
 }

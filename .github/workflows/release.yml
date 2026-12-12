@@ -22,6 +22,12 @@ jobs:
         with:
           go-version: '1.26'
 
+      # x/pqc links libqorepqc; it is built from pqc/ on every run.
+      - name: Build libqorepqc
+        run: |
+          ./scripts/build-pqc.sh
+          echo "LD_LIBRARY_PATH=$PWD/lib/linux_amd64" >> "$GITHUB_ENV"
+
       # A failed build fails the job: no release is published without the
       # binary it is for.
       - name: Build Linux AMD64
@@ -33,13 +39,14 @@ jobs:
         run: |
           set -euo pipefail
           test -s build/qorechaind-linux-amd64
+          cp lib/linux_amd64/libqorepqc.so build/
           ./build/qorechaind-linux-amd64 --help >/dev/null
 
       - name: Checksums
         run: |
           set -euo pipefail
           cd build
-          sha256sum qorechaind-linux-amd64 > SHA256SUMS
+          sha256sum qorechaind-linux-amd64 libqorepqc.so > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create Release
@@ -47,6 +54,7 @@ jobs:
         with:
           files: |
             build/qorechaind-linux-amd64
+            build/libqorepqc.so
             build/SHA256SUMS
           fail_on_unmatched_files: true
           generate_release_notes: true

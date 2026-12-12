@@ -59,6 +59,8 @@ func (k *StubKeeper) FaucetCreditNative(_ sdk.Context, _ [32]byte, _ uint64) err
 
 func (k *StubKeeper) SetAuthenticatorResolver(_ types.AuthenticatorResolver) {}
 
+func (k *StubKeeper) SetCarrierGasPrice(_ types.CarrierGasPriceFunc) {}
+
 func (k *StubKeeper) ResolveAuthenticatedSigner(_ sdk.Context, _ string, _, _, _ []byte) ([32]byte, bool) {
 	return [32]byte{}, false
 }

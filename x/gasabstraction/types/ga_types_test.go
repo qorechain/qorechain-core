@@ -57,7 +57,7 @@ func TestAcceptedFeeTokenJson(t *testing.T) {
 	}
 }
 
-// TestGenesisValidateChecksRates pins QSR-2026-0262: genesis validation uses
+// TestGenesisValidateChecksRates checks genesis validation uses
 // the full config rules, so a rate that is zero, negative or not a number is
 // refused rather than only an empty one.
 func TestGenesisValidateChecksRates(t *testing.T) {

@@ -1,5 +1,11 @@
+# Stage 0: the post-quantum library, from its source
+FROM rust:1.95-bookworm AS pqc-builder
+COPY pqc/ /pqc/
+WORKDIR /pqc
+RUN cargo build --release --locked
+
 # Stage 1: Build the Go binary
-FROM golang:1.26.1-bookworm AS builder
+FROM golang:1.26.11-bookworm AS builder
 
 RUN apt-get update && apt-get install -y build-essential && rm -rf /var/lib/apt/lists/*
 
@@ -12,8 +18,10 @@ RUN go mod download
 # Copy source
 COPY . .
 
-# Build with CGO enabled (required for go-ethereum secp256k1)
-# Public build — no PQC library, no full tags
+COPY --from=pqc-builder /pqc/target/release/libqorepqc.so /tmp/libqorepqc.so
+RUN d="lib/linux_$(go env GOARCH)" && mkdir -p "$d" && cp /tmp/libqorepqc.so "$d/"
+
+# CGO is required by the post-quantum library and by go-ethereum's secp256k1.
 ENV CGO_ENABLED=1
 RUN go build -trimpath -tags "netgo ledger" -ldflags "-w -s" -o /build/qorechaind ./cmd/qorechaind
 
@@ -32,6 +40,7 @@ COPY --from=builder /build/qorechaind /usr/local/bin/
 # Copy the wasmvm shared library and refresh the linker cache so the binary can
 # resolve libwasmvm.<arch>.so at runtime.
 COPY --from=builder /build/libwasmvm.*.so /usr/lib/
+COPY --from=pqc-builder /pqc/target/release/libqorepqc.so /usr/lib/
 RUN ldconfig
 
 # Copy init scripts

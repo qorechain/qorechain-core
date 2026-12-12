@@ -1,5 +1,3 @@
-//go:build full
-
 package cli
 
 import (
@@ -19,7 +17,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/pqc/types"
 )
 
-// QSR-2026-0563: writing a key never silently replaces an existing one;
+// Writing a key never silently replaces an existing one;
 // --force keeps the old key as a backup.
 func TestStoreNewPQCKeyNeverOverwrites(t *testing.T) {
 	home := t.TempDir()

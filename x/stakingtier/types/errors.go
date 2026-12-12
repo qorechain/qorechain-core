@@ -15,4 +15,8 @@ var (
 	ErrTooManyLocks         = errors.Register(ModuleName, 11, "too many open locks")
 	ErrNothingToClaim       = errors.Register(ModuleName, 12, "no bonus to claim")
 	ErrLockedStake          = errors.Register(ModuleName, 13, "stake is locked")
+	// ErrSelfBondFloor: an early unlock of a validator operator's own
+	// self-bond would leave it under the operating floor
+	// (stakingtier-unlock-early-self-bond-floor).
+	ErrSelfBondFloor = errors.Register(ModuleName, 14, "early unlock would leave the validator self-bond under the floor")
 )

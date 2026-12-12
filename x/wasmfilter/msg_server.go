@@ -195,3 +195,20 @@ func (s *msgServer) StoreAndMigrateContract(goCtx context.Context, msg *wasmtype
 	}
 	return s.MsgServer.StoreAndMigrateContract(goCtx, msg)
 }
+
+// WithInstantiateConfigGuard asks guard before every MsgUpdateInstantiateConfig
+// reaches wasmd (an account's and a governance proposal's alike); a refusal
+// refuses the message. The guard carries its own protocol switch.
+func (f *Filter) WithInstantiateConfigGuard(guard func(sdk.Context, *wasmtypes.MsgUpdateInstantiateConfig) error) *Filter {
+	f.instConfig = guard
+	return f
+}
+
+func (s *msgServer) UpdateInstantiateConfig(goCtx context.Context, msg *wasmtypes.MsgUpdateInstantiateConfig) (*wasmtypes.MsgUpdateInstantiateConfigResponse, error) {
+	if msg != nil && s.f.instConfig != nil {
+		if err := s.f.instConfig(sdk.UnwrapSDKContext(goCtx), msg); err != nil {
+			return nil, err
+		}
+	}
+	return s.MsgServer.UpdateInstantiateConfig(goCtx, msg)
+}

@@ -15,7 +15,7 @@ import (
 
 // upgradeV3_2_2EVMMisc is this area's one-time state work at the v3.2.2 plan
 // height: every module account in the permission table is made to exist, as a
-// module account, before FeatureModuleAccountGuard turns on (QSR-2026-0304).
+// module account, before FeatureModuleAccountGuard turns on.
 func (app *QoreChainApp) upgradeV3_2_2EVMMisc(ctx sdk.Context) error {
 	return materialiseModuleAccounts(ctx, app.AccountKeeper, app.EVMKeeper, moduleAccountNames(moduleAccPerms))
 }

@@ -20,7 +20,6 @@ import (
 // but its own key registration. This file is the stateless half of the fix:
 // the registry record, the extension's bounds and the bytes members sign. The
 // ante verification is in the full build (x/pqc/ante_multisig.go).
-// Design: testnet/handoff-v327/multisig-design.md.
 
 // Errors of the multisig registry. Codes from 320 keep clear of the ranges
 // the other v3.2.x items use.

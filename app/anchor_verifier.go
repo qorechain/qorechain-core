@@ -20,6 +20,12 @@ func (v pqcAnchorVerifier) AttestorPubKey(ctx sdk.Context, addr string) ([]byte,
 	if !found || info.AlgorithmID != pqctypes.AlgorithmDilithium5 || len(info.PublicKey) == 0 {
 		return nil, false
 	}
+	// From multilayer-anchor-possession-proven only a key whose possession
+	// was proven on registration authenticates an anchor: a key registered
+	// without a proof could be anyone's public key.
+	if !info.PossessionProven && v.pqc.ProtocolFeatureEnabled(ctx, pqctypes.FeatureMultilayerAnchorPossessionProven) {
+		return nil, false
+	}
 	return info.PublicKey, true
 }
 

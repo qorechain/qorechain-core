@@ -11,7 +11,6 @@ import (
 // v3.2.8 RDK settlement modes: qledger-v1 optimistic rollups
 // (FeatureRDKOptimisticReexec), the STARK statement gate
 // (FeatureRDKStarkStatement) and private rollups (FeatureRDKPrivateRollups).
-// Design: handoff-v328/RDK-DATA-BASED-DESIGN.md, sections 12-14.
 
 const (
 	// ExecutionVMQLedgerV1 is the qledger-v1 execution model (x/rdk/qledger).

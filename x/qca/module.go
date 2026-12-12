@@ -1,6 +1,7 @@
 package qca
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -44,7 +45,12 @@ func (AppModuleBasic) RegisterInterfaces(registry codectypes.InterfaceRegistry) 
 	registry.RegisterImplementations((*sdk.Msg)(nil), &types.MsgUpdateQDRWConfig{})
 }
 
-func (AppModuleBasic) RegisterGRPCGatewayRoutes(_ client.Context, _ *runtime.ServeMux) {}
+func (AppModuleBasic) RegisterGRPCGatewayRoutes(clientCtx client.Context, mux *runtime.ServeMux) {
+	// The read-only queries with a REST route (pool classification).
+	if err := types.RegisterQueryHandlerClient(context.Background(), mux, types.NewQueryClient(clientCtx)); err != nil {
+		panic(err)
+	}
+}
 
 func (AppModuleBasic) DefaultGenesis(_ codec.JSONCodec) json.RawMessage {
 	gs := types.DefaultGenesisState()

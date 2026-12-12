@@ -24,7 +24,7 @@ const evmBroadcastQueueSize = 4096
 // evmTxBroadcaster puts the EVM transactions the mempool promotes (a queued
 // transaction whose nonce gap was filled, or a same-nonce replacement) into
 // the node's consensus mempool, which gossips them. Until it existed they
-// never left the node that received them (QSR-2026-0028).
+// never left the node that received them.
 //
 // The mempool is built with the application, before the node exists. Its
 // default broadcaster captured the client context of that moment, which has

@@ -473,9 +473,13 @@ func initRateLimitGenesis(ctx sdk.Context, k ratelimitkeeper.Keeper, gs ratelimi
 		}
 	}
 	epoch := gs.HourEpoch
-	if epoch.EpochNumber == 0 {
-		// Not started yet: number it after the current hour and start it on the
-		// hour, as the module's own InitGenesis does.
+	// Not started yet (the default genesis: no number, no start time): number
+	// it after the current hour and start it on the hour, as the module's own
+	// InitGenesis does. An exported epoch numbered 0 (a chain that started in
+	// the UTC hour 00 and has not rolled an epoch since) carries its start
+	// time and is kept as it is, so an export imports exactly; the module's
+	// own test of the number alone re-derived it from the import's time.
+	if epoch.EpochNumber == 0 && epoch.EpochStartTime.IsZero() {
 		epoch.EpochNumber = uint64(ctx.BlockTime().Hour()) //nolint:gosec // 0..23
 		epoch.EpochStartTime = ctx.BlockTime().Truncate(time.Hour)
 		epoch.EpochStartHeight = ctx.BlockHeight()
@@ -501,10 +505,19 @@ func (m packetForwardAppModule) ValidateGenesis(cdc codec.JSONCodec, cfg client.
 type wasmClientAppModule struct {
 	ibcwasm.AppModule
 	on func(sdk.Context) bool
+	// codeChecked and authority: ibc-wasm-light-client-code-checked
+	// (ibc_wasm_code_check.go); nil codeChecked leaves the server as it was.
+	codeChecked func(sdk.Context) bool
+	authority   func() string
 }
 
 func (m wasmClientAppModule) RegisterServices(cfg module.Configurator) {
-	m.AppModule.RegisterServices(gatedConfigurator{Configurator: cfg, on: m.on, feature: pqctypes.FeatureIBCWasmLightClient})
+	gated := gatedConfigurator{Configurator: cfg, on: m.on, feature: pqctypes.FeatureIBCWasmLightClient}
+	if m.codeChecked == nil {
+		m.AppModule.RegisterServices(gated)
+		return
+	}
+	m.AppModule.RegisterServices(wasmClientCheckedConfigurator{Configurator: gated, on: m.codeChecked, authority: m.authority})
 }
 
 func (m wasmClientAppModule) ValidateGenesis(cdc codec.JSONCodec, cfg client.TxEncodingConfig, bz json.RawMessage) error {

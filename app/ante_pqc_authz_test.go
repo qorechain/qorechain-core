@@ -19,7 +19,7 @@ type pqcAuthzTx struct{ msgs []sdk.Msg }
 func (t pqcAuthzTx) GetMsgs() []sdk.Msg                    { return t.msgs }
 func (t pqcAuthzTx) GetMsgsV2() ([]protov2.Message, error) { return nil, nil }
 
-// QSR-2026-0521: from the replay-guard switch an account's own PQC key
+// From the replay-guard switch an account's own PQC key
 // messages are refused inside authz MsgExec; below it they pass, as they did.
 func TestPQCKeyAuthzLimiter(t *testing.T) {
 	ctx := sdk.NewContext(nil, cmtproto.Header{Height: 9}, false, log.NewNopLogger())

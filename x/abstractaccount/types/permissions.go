@@ -123,35 +123,35 @@ var msgPermission = map[string]string{
 	"/cosmos.bank.v1beta1.MsgSend":      PermSend,
 	"/cosmos.bank.v1beta1.MsgMultiSend": PermSend,
 	// staking
-	"/cosmos.staking.v1beta1.MsgDelegate":                   PermDelegate,
-	"/cosmos.staking.v1beta1.MsgUndelegate":                 PermDelegate,
-	"/cosmos.staking.v1beta1.MsgBeginRedelegate":            PermDelegate,
-	"/cosmos.staking.v1beta1.MsgCancelUnbondingDelegation":  PermDelegate,
+	"/cosmos.staking.v1beta1.MsgDelegate":                  PermDelegate,
+	"/cosmos.staking.v1beta1.MsgUndelegate":                PermDelegate,
+	"/cosmos.staking.v1beta1.MsgBeginRedelegate":           PermDelegate,
+	"/cosmos.staking.v1beta1.MsgCancelUnbondingDelegation": PermDelegate,
 	// distribution (rewards)
-	"/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward":  PermWithdraw,
+	"/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward":     PermWithdraw,
 	"/cosmos.distribution.v1beta1.MsgWithdrawValidatorCommission": PermWithdraw,
 	// governance
-	"/cosmos.gov.v1.MsgVote":          PermVote,
-	"/cosmos.gov.v1.MsgVoteWeighted":  PermVote,
-	"/cosmos.gov.v1.MsgDeposit":       PermVote,
-	"/cosmos.gov.v1beta1.MsgVote":     PermVote,
+	"/cosmos.gov.v1.MsgVote":              PermVote,
+	"/cosmos.gov.v1.MsgVoteWeighted":      PermVote,
+	"/cosmos.gov.v1.MsgDeposit":           PermVote,
+	"/cosmos.gov.v1beta1.MsgVote":         PermVote,
 	"/cosmos.gov.v1beta1.MsgVoteWeighted": PermVote,
-	"/cosmos.gov.v1beta1.MsgDeposit":  PermVote,
+	"/cosmos.gov.v1beta1.MsgDeposit":      PermVote,
 	// EVM. A contract creation would need PermDeploy if this map were ever used
 	// to authorise a MsgEthereumTx; the authenticator EVM lane (MsgExecuteEVM)
 	// applies that rule itself, see LaneRules.
 	"/cosmos.evm.vm.v1.MsgEthereumTx": PermEVM,
 	// CosmWasm
-	"/cosmwasm.wasm.v1.MsgExecuteContract": PermWasm,
+	"/cosmwasm.wasm.v1.MsgExecuteContract":     PermWasm,
 	"/cosmwasm.wasm.v1.MsgInstantiateContract": PermDeploy,
-	"/cosmwasm.wasm.v1.MsgStoreCode":       PermDeploy,
+	"/cosmwasm.wasm.v1.MsgStoreCode":           PermDeploy,
 	// SVM
 	"/qorechain.svm.v1.MsgExecuteProgram": PermSVM,
 	"/qorechain.svm.v1.MsgDeployProgram":  PermDeploy,
 	// AMM
-	"/qorechain.amm.v1.MsgSwapExactIn":    PermAMM,
-	"/qorechain.amm.v1.MsgSwapExactOut":   PermAMM,
-	"/qorechain.amm.v1.MsgAddLiquidity":   PermAMM,
+	"/qorechain.amm.v1.MsgSwapExactIn":     PermAMM,
+	"/qorechain.amm.v1.MsgSwapExactOut":    PermAMM,
+	"/qorechain.amm.v1.MsgAddLiquidity":    PermAMM,
 	"/qorechain.amm.v1.MsgRemoveLiquidity": PermAMM,
 	// IBC
 	"/ibc.applications.transfer.v1.MsgTransfer": PermIBC,

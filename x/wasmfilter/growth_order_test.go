@@ -54,7 +54,7 @@ func (b *orderBudget) ChargeCallGrowth(_ sdk.Context, units, _ uint64) error {
 	return nil
 }
 
-// Review 15 F2: a call's growth is charged before the clamped-call abort
+// A call's growth is charged before the clamped-call abort
 // of its own VM gas is raised (its units recorded first), and that abort
 // is still raised when the growth charge panics (out of gas).
 func TestGrowthChargedBeforeClampedAbort(t *testing.T) {

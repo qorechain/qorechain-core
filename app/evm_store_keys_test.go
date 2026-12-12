@@ -7,7 +7,7 @@ import (
 	storetypes "cosmossdk.io/store/types"
 )
 
-// QSR-2026-0520: a store mounted by hand must reach the EVM keeper's key map,
+// A store mounted by hand must reach the EVM keeper's key map,
 // and the assertion must name any store that does not.
 func TestFillStoreKeyMapAddsHandMountedStores(t *testing.T) {
 	bank := storetypes.NewKVStoreKey("bank")

@@ -23,7 +23,7 @@ type distributionLiability struct {
 // TotalOwed is the liability as the v3.2.0 release handler computed it:
 // outstanding rewards, plus unwithdrawn commission, plus the community pool.
 //
-// It overstates the liability (QSR-2026-0341): the SDK credits a validator's
+// It overstates the liability: the SDK credits a validator's
 // full allocation, commission included, to its outstanding rewards and also
 // records the commission slice in the accumulated commission, so adding both
 // counts the commission twice. It is kept byte-for-byte because the v3.2.0

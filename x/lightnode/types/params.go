@@ -113,6 +113,21 @@ func DefaultParams() Params {
 
 // Validate checks param correctness.
 func (p Params) Validate() error {
+	// A field missing from a genesis file decodes as nil, on which IsNegative
+	// panics; refuse it as an error instead. Both networks'
+	// genuine genesis files carry all four.
+	if p.RegistrationFee.IsNil() {
+		return fmt.Errorf("registration_fee must be set")
+	}
+	if p.MinDelegatedStake.IsNil() {
+		return fmt.Errorf("min_delegated_stake must be set")
+	}
+	if p.RewardShare.IsNil() {
+		return fmt.Errorf("reward_share must be set")
+	}
+	if p.MinUptimeForRewards.IsNil() {
+		return fmt.Errorf("min_uptime_for_rewards must be set")
+	}
 	if p.RegistrationFee.IsNegative() {
 		return fmt.Errorf("registration_fee must be non-negative, got %s", p.RegistrationFee)
 	}

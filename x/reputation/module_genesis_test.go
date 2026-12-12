@@ -9,7 +9,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
-// QSR-2026-0511: a genesis with proto-JSON quoted 64-bit integers is refused
+// A genesis with proto-JSON quoted 64-bit integers is refused
 // by ValidateGenesis with an error, and InitGenesis stops with the cause
 // wrapped and a hint, rather than a bare formatted string.
 func TestReputationGenesisQuotedIntegers(t *testing.T) {

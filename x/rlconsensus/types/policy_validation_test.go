@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The reported vector (QSR-2026-0012): InputSize = 2^62 with one hidden layer of
+// The reported vector: InputSize = 2^62 with one hidden layer of
 // four wraps the int parameter count to a small number, so a policy with a
 // handful of weights satisfies the legacy length check.
 func reporterConfig() MLPConfig {

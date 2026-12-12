@@ -36,7 +36,7 @@ func ResolveRate(ctx sdk.Context, cfg GasAbstractionConfig, token AcceptedFeeTok
 }
 
 // ResolveFeeRate is ResolveRate under the gasabstraction-pool-type-pricing
-// switch (QSR-2026-0634): an amm_twap token is priced only from a
+// switch: an amm_twap token is priced only from a
 // constant_product pool. The pool's average is a running average of its
 // reserve ratio, which is a constant-product pool's price but not a StableSwap
 // pool's: a StableSwap curve is flat, so its reserves can be skewed far at
@@ -142,8 +142,7 @@ func NativeValue(amount math.Int, rate math.LegacyDec, premiumBps uint32) math.I
 	return math.LegacyNewDecFromInt(amount).Mul(rate).Mul(keep).TruncateInt()
 }
 
-// FeeValue is NativeValue under the gasabstraction-pool-type-pricing switch
-// (QSR-2026-0634). For an amm_twap token the fee is valued at the lower of
+// FeeValue is NativeValue under the gasabstraction-pool-type-pricing switch. For an amm_twap token the fee is valued at the lower of
 // amount x rate and what the pool would really pay for the whole amount
 // (QuoteExactIn, read-only, the swap's own pricing with its fee, slippage and
 // impact cap), less the premium. The average says what one unit was worth

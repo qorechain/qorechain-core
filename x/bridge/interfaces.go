@@ -43,6 +43,11 @@ type BridgeKeeper interface {
 	// SetBankKeeper wires the bank keeper post-construction so the bridge can
 	// actually mint/burn bridged tokens on verified deposits/withdrawals.
 	SetBankKeeper(bk BridgeBankKeeper)
+
+	// QCBUpgrade writes the v3.2.9 QCB state (params and the four pending
+	// routes) for this network. Idempotent; called by the v3.2.9 handler
+	// after its switches are on.
+	QCBUpgrade(ctx sdk.Context) error
 }
 
 // BridgeLicenseChecker is the license surface the bridge module consumes.

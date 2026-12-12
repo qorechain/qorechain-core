@@ -23,7 +23,7 @@ import (
 	pqctypes "github.com/qorechain/qorechain-core/x/pqc/types"
 )
 
-// ---- module account least privilege (QSR-2026-0532) -------------------------
+// ---- module account least privilege -------------------------
 
 type memAccounts struct {
 	accs  map[string]sdk.AccountI
@@ -129,7 +129,7 @@ func TestEveryMinterGrantHasAMintCaller(t *testing.T) {
 		"erc20":       "cosmos/evm x/erc20",
 		"precisebank": "cosmos/evm x/precisebank",
 		"inflation":   "x/inflation epoch emission",
-		"bridge":      "x/bridge inbound deposits (QSR-2026-0225)",
+		"bridge":      "x/bridge inbound deposits",
 	}
 	for name, perms := range effective {
 		if slices.Contains(perms, authtypes.Minter) {
@@ -175,7 +175,7 @@ func TestEveryMinterGrantHasAMintCaller(t *testing.T) {
 	}
 }
 
-// ---- IBC allowed clients backstop (QSR-2026-0346) ----------------------------
+// ---- IBC allowed clients backstop ----------------------------
 
 type memClientParams struct {
 	p    clienttypes.Params
@@ -205,7 +205,7 @@ func TestPinIBCAllowedClients(t *testing.T) {
 	}
 }
 
-// ---- vesting creation (QSR-2026-0402) -----------------------------------------
+// ---- vesting creation -----------------------------------------
 
 func TestCheckVestingCreation(t *testing.T) {
 	ctx := svTestCtx()

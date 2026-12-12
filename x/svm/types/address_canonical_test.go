@@ -56,8 +56,7 @@ func TestCanonicalCosmosToSVM(t *testing.T) {
 
 // lossyUseAllowlist is every non-test call of the truncating conversions. Each
 // one is either a replay branch below a v3.2.5/v3.2.7 switch or runs only after
-// a canonical check. A new call must be added here on purpose, after reading
-// testnet/handoff-v327/svm-address-audit.md; prefer CanonicalSVMToCosmos.
+// a canonical check. A new call must be added here on purpose; prefer CanonicalSVMToCosmos.
 var lossyUseAllowlist = map[string]int{
 	// core
 	"x/svm/types/address.go": 3, // the definitions and CanonicalSVMToCosmos

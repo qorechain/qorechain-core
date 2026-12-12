@@ -25,6 +25,10 @@ var (
 	// recipient, denom and amount, so the same withdrawal cannot be paid twice
 	// by committing it again under another batch index.
 	WithdrawalLeafPrefix = []byte("rdk/wleaf/")
+	// WithdrawalIndexPaidPrefix records, for a qledger-v1 rollup, every
+	// global withdrawal index paid (from v3.2.10,
+	// FeatureRDKQLedgerWithdrawalIndexOnce): <length-prefixed id><index be64>.
+	WithdrawalIndexPaidPrefix = []byte("rdk/wgidx/")
 	// RollupEscrowPrefix records how much of the pooled module balance belongs
 	// to one rollup, so a batch on one rollup can never spend another's funds.
 	RollupEscrowPrefix = []byte("rdk/escrow/")
@@ -182,4 +186,11 @@ func ChallengeKey(rollupID string, batchIndex uint64) []byte {
 func WithdrawalDoneKey(rollupID string, batchIndex, withdrawalIndex uint64) []byte {
 	return append(WithdrawalDonePrefix,
 		[]byte(rollupID+"/"+strconv.FormatUint(batchIndex, 10)+"/"+strconv.FormatUint(withdrawalIndex, 10))...)
+}
+
+// WithdrawalIndexPaidKey is the key recording that a qledger-v1 rollup paid
+// its global withdrawal index.
+func WithdrawalIndexPaidKey(rollupID string, index uint64) []byte {
+	out := append(append([]byte{}, WithdrawalIndexPaidPrefix...), PostedDataRollupKey(rollupID)...)
+	return append(out, be64(index)...)
 }

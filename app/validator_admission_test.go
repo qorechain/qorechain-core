@@ -279,7 +279,7 @@ func TestStakingAdmissionGate_OffBelowSwitch(t *testing.T) {
 	}
 }
 
-// QSR-2026-0114 option C: from the switch MsgUnjail needs the operator
+// From the switch MsgUnjail needs the operator
 // self-bond at the floor, so exit + 1 uqor + unjail cannot bring a validator
 // back on a dust bond. Below the switch the rule never looks at MsgUnjail.
 func TestCheckValidatorAdmission_UnjailFloor(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 )
 
 // foreignFeeTx is a transaction whose fee is in a denom the fee checker does
-// not take, as it is after conversion (QSR-2026-0624 F-1, QSR-2026-0633).
+// not take, as it is after conversion.
 type foreignFeeTx struct{ sdk.FeeTx }
 
 func (foreignFeeTx) GetFee() sdk.Coins { return sdk.NewCoins(sdk.NewInt64Coin("uusdc", 100)) }

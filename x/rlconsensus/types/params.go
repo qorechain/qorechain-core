@@ -115,7 +115,7 @@ func (rw RewardWeights) Validate() error {
 	return nil
 }
 
-// ValidateBounds checks that every weight lies in [0, 1] (QSR-2026-0435).
+// ValidateBounds checks that every weight lies in [0, 1].
 // Validate alone accepted weights such as mev=-1.0 with throughput=2.0, which
 // still sum to 1. The governance handler applies it from
 // FeatureRLParamBounds; Validate stays as it was, because it also guards
@@ -209,6 +209,15 @@ func (p Params) GasFloorBandValue() (GasFloorBand, bool) {
 	return b, err == nil
 }
 
+// MaxObservationInterval and MaxDefaultValidatorSetSize bound the two
+// genesis-only integer parameters: an observation every
+// 100,000 blocks is already about a week apart, and no network runs more
+// validators than this.
+const (
+	MaxObservationInterval     = uint64(100_000)
+	MaxDefaultValidatorSetSize = uint64(10_000)
+)
+
 // DefaultParams returns a default set of RL consensus parameters.
 func DefaultParams() Params {
 	return Params{
@@ -231,20 +240,34 @@ func (p Params) Validate() error {
 	if p.ObservationInterval < 1 {
 		return fmt.Errorf("observation interval must be >= 1, got %d", p.ObservationInterval)
 	}
+	if p.ObservationInterval > MaxObservationInterval {
+		return fmt.Errorf("observation interval must be <= %d, got %d", MaxObservationInterval, p.ObservationInterval)
+	}
 	if !ValidAgentMode(p.AgentMode) {
 		return fmt.Errorf("invalid agent mode: %d", p.AgentMode)
 	}
-	if _, err := math.LegacyNewDecFromStr(p.MaxChangeConservative); err != nil {
-		return fmt.Errorf("invalid max_change_conservative: %w", err)
+	// The per-step change bounds are fractions of the current value. No message writes these fields; the values stored on
+	// both networks are the defaults (0.10 and 0.25), which pass.
+	for _, mc := range []struct{ name, v string }{
+		{"max_change_conservative", p.MaxChangeConservative},
+		{"max_change_autonomous", p.MaxChangeAutonomous},
+	} {
+		d, err := math.LegacyNewDecFromStr(mc.v)
+		if err != nil {
+			return fmt.Errorf("invalid %s: %w", mc.name, err)
+		}
+		if d.IsNegative() || d.GT(math.LegacyOneDec()) {
+			return fmt.Errorf("%s must be between 0 and 1, got %s", mc.name, d)
+		}
 	}
-	if _, err := math.LegacyNewDecFromStr(p.MaxChangeAutonomous); err != nil {
-		return fmt.Errorf("invalid max_change_autonomous: %w", err)
+	if p.DefaultValidatorSetSize < 1 || p.DefaultValidatorSetSize > MaxDefaultValidatorSetSize {
+		return fmt.Errorf("default_validator_set_size must be between 1 and %d, got %d",
+			MaxDefaultValidatorSetSize, p.DefaultValidatorSetSize)
 	}
 	if p.CircuitBreakerWindow < 10 {
 		return fmt.Errorf("circuit breaker window must be >= 10, got %d", p.CircuitBreakerWindow)
 	}
-	// Bounds on the three fields set only by genesis or an upgrade handler
-	// (QSR-2026-0436 c). No message writes them, the values stored on every
+	// Bounds on the three fields set only by genesis or an upgrade handler. No message writes them, the values stored on every
 	// network are the defaults, and those pass.
 	threshold, err := math.LegacyNewDecFromStr(p.CircuitBreakerThreshold)
 	if err != nil {

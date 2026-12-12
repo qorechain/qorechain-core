@@ -21,7 +21,7 @@ func (gs GenesisState) Validate() error {
 	if err := gs.Params.Validate(); err != nil {
 		return fmt.Errorf("invalid params: %w", err)
 	}
-	if gs.EpochInfo.TotalMinted.IsNegative() {
+	if gs.EpochInfo.TotalMinted.IsNil() || gs.EpochInfo.TotalMinted.IsNegative() {
 		return fmt.Errorf("total_minted must be non-negative")
 	}
 	return nil

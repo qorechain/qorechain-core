@@ -16,5 +16,8 @@ func DefaultGenesisState() *GenesisState {
 // itself: every accepted token needs a parseable, positive conversion rate,
 // not merely a non-empty one.
 func (gs GenesisState) Validate() error {
-	return gs.Config.Validate()
+	if err := gs.Config.Validate(); err != nil {
+		return err
+	}
+	return gs.Config.ValidateUniqueDenoms()
 }

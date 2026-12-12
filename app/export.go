@@ -53,7 +53,7 @@ func (app *QoreChainApp) ExportAppStateAndValidators(
 }
 
 // prepForZeroHeightGenesis prepares a fresh genesis from a running chain's
-// state. It follows the Cosmos SDK v0.53 simapp routine (QSR-2026-0589): every
+// state. It follows the Cosmos SDK v0.53 simapp routine: every
 // commission and delegator reward is paid out first, so only the fractional
 // scraps left in each validator's outstanding rewards move to the community
 // pool, and the distribution records are then rebuilt from zero through the

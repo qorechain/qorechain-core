@@ -222,7 +222,7 @@ func TestPostedDataKeys(t *testing.T) {
 }
 
 func TestGenesisPostedDataValidation(t *testing.T) {
-	r := RollupConfig{RollupID: "r", BlockTimeMs: 1, MaxTxPerBlock: 1, StakeAmount: 1,
+	r := RollupConfig{RollupID: "r", Creator: sdk.AccAddress(bytes.Repeat([]byte{2}, 20)).String(), BlockTimeMs: 1, MaxTxPerBlock: 1, StakeAmount: 1,
 		SettlementMode: SettlementBased, SequencerConfig: SequencerConfig{Mode: SequencerBased},
 		ProofConfig: ProofConfig{System: ProofSystemNone}}
 	h := PostedDataHash([]byte("d"))
@@ -258,7 +258,7 @@ func TestGenesisPostedDataValidation(t *testing.T) {
 
 // The retention ceiling covers the longest challenge window a parameter set
 // can hold, and the expiry the keeper stores (height + retention, an int64)
-// cannot overflow at any height a chain reaches (confirmation review 2, I3).
+// cannot overflow at any height a chain reaches.
 func TestPostedDataRetentionCeiling(t *testing.T) {
 	if MaxPostedDataRetentionBlocks < PostedDataRetentionFor(MaxChallengeWindowSec) {
 		t.Fatalf("ceiling %d below the longest window %d", MaxPostedDataRetentionBlocks, PostedDataRetentionFor(MaxChallengeWindowSec))

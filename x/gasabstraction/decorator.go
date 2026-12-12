@@ -30,8 +30,7 @@ func (d GasAbstractionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate
 	}
 	// Simulation (gas estimation) usually carries no fee and is exempt, but a
 	// simulation that names a non-native fee is told now what delivery would
-	// say, instead of estimating a transaction that can never be delivered
-	// (QSR-2026-0294). Simulation never runs in block execution, so this
+	// say, instead of estimating a transaction that can never be delivered. Simulation never runs in block execution, so this
 	// changes no block's result.
 	if simulate {
 		if err := d.refuseUnconvertibleInSimulation(ctx, tx); err != nil {
@@ -58,7 +57,16 @@ func (d GasAbstractionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate
 		return ctx, fmt.Errorf("gas abstraction: zero fees not permitted; minimum fee required")
 	}
 
-	// If fee is in native denom, pass through to standard fee deduction
+	// A fee of exactly one native coin passes through to the standard fee
+	// deduction. Before, any fee whose first coin was native passed, a
+	// [native, other] fee included. Such a fee never reaches
+	// this line outside simulation: MinGasPriceDecorator, which runs before
+	// this decorator on the same path, refuses every fee that is not a single
+	// native coin in CheckTx and in block execution. So delivery is unchanged;
+	// the check states the rule where it is enforced for simulation.
+	if len(fees) != 1 {
+		return ctx, types.ErrUnsupportedDenom.Wrapf("the fee must be a single coin of %s, got %s", config.NativeDenom, fees)
+	}
 	if fees[0].Denom == config.NativeDenom {
 		return next(ctx, tx, simulate)
 	}
@@ -111,6 +119,12 @@ func (d GasAbstractionDecorator) refuseUnconvertibleInSimulation(ctx sdk.Context
 		// config above, so the read stays on the meter here too and the
 		// estimate carries its gas (simulation only, never in a block).
 		return nil
+	}
+	// Only a single native coin passes: a [native, other]
+	// fee is refused at delivery by MinGasPriceDecorator, which simulation
+	// skips, so the estimate says so now.
+	if len(fees) != 1 {
+		return types.ErrUnsupportedDenom.Wrapf("the fee must be a single coin of %s, got %s", config.NativeDenom, fees)
 	}
 	if fees[0].Denom == config.NativeDenom {
 		return nil

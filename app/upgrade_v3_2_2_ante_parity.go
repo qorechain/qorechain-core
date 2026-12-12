@@ -33,7 +33,7 @@ func (app *QoreChainApp) upgradeV3_2_2AnteParity(ctx sdk.Context) error {
 	if repParams.EpochBlocks <= 0 {
 		repParams.EpochBlocks = reputationtypes.DefaultEpochBlocks
 		// As stored: this handler must replay exactly as it ran (SetParams
-		// now validates, QSR-2026-0601).
+		// now validates).
 		if err := app.ReputationKeeper.SetParamsAsStored(ctx, repParams); err != nil {
 			return err
 		}

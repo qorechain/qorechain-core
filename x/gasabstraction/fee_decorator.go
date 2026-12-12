@@ -17,7 +17,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/gasabstraction/types"
 )
 
-// Fee conversion (v3.2.2, QSR-2026-0097, -0158, -0294, -0116).
+// Fee conversion (v3.2.2).
 //
 // The documented feature, paying fees in a non-native token, never worked: the
 // min-gas-price check refused any fee that was not uqor before the gas
@@ -40,7 +40,7 @@ import (
 // A fee in the native denom, or in several denoms, takes the native path,
 // unchanged. Below the switch everything takes the native path.
 //
-// From the gasabstraction-pool-type-pricing switch (v3.2.5, QSR-2026-0634) a
+// From the gasabstraction-pool-type-pricing switch (v3.2.5) a
 // pool price comes only from a constant_product pool (the average of the
 // reserve ratio is not a StableSwap pool's price), the fee is valued at no
 // more than the pool's own quote for the amount paid, and the
@@ -88,8 +88,7 @@ type FeeRouterOptions struct {
 	// height (the larger of the base fee and the minimum gas price), for the
 	// per-transaction bound.
 	MinFeePerGas func(ctx sdk.Context) math.LegacyDec
-	// PoolTypePricing is the gasabstraction-pool-type-pricing switch
-	// (QSR-2026-0634), read per transaction. With it an amm_twap token is
+	// PoolTypePricing is the gasabstraction-pool-type-pricing switch, read per transaction. With it an amm_twap token is
 	// priced only from a constant_product pool, the fee is valued at no more
 	// than the pool's own quote for the amount paid, and the per-transaction
 	// bound refuses a conversion it cannot compute instead of skipping it.
@@ -312,6 +311,14 @@ func (d conversionDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate boo
 // same transaction's ante chain, the native amount the float paid to the fee
 // collector for it.
 type convertedFeeKey struct{}
+
+// ContextWithConvertedFee is ctx carrying amount as its converted fee, the
+// value the conversion decorator hands the rest of the ante chain. Exported
+// for callers that rank or account for a converted transaction (and their
+// tests); it changes nothing in state.
+func ContextWithConvertedFee(ctx sdk.Context, amount math.Int) sdk.Context {
+	return ctx.WithValue(convertedFeeKey{}, amount)
+}
 
 // ConvertedFee is the native amount paid to the fee collector for this
 // transaction by fee conversion, when its fee was converted.

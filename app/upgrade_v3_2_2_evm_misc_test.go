@@ -29,8 +29,14 @@ func (l *codeHashLog) DeleteCodeHash(_ sdk.Context, addr common.Address) {
 
 // newUpgradeAccountKeeper is an auth keeper on an in-memory store with the
 // application's real module-account permission table.
+//
+// The SDK caches bech32 strings by address bytes whatever the prefix in force,
+// so a string another test cached under a different prefix would be served
+// here (and a module account stored under the wrong key). The cache is off for
+// this keeper's test, which makes it independent of what ran before it.
 func newUpgradeAccountKeeper(t *testing.T) (authkeeper.AccountKeeper, sdk.Context) {
 	t.Helper()
+	isolateQorAddressing(t)
 	reg := codectypes.NewInterfaceRegistry()
 	authtypes.RegisterInterfaces(reg)
 	vestingtypes.RegisterInterfaces(reg)
@@ -48,6 +54,26 @@ func newUpgradeAccountKeeper(t *testing.T) (authkeeper.AccountKeeper, sdk.Contex
 	return ak, ctx
 }
 
+// isolateQorAddressing makes a standalone account keeper independent of what
+// other tests in the package left in the process-wide address state: the
+// bech32 account prefix is "qor" (the keeper's address codec) and the
+// address-string cache is off for the test. Otherwise a module address whose
+// string another test cached under a different prefix ("qor..." cached while
+// a test had switched the prefix, then restored) no longer parses back, and
+// the keeper stores the account under an empty address.
+func isolateQorAddressing(t *testing.T) {
+	t.Helper()
+	cfg := sdk.GetConfig()
+	acc, accPub := cfg.GetBech32AccountAddrPrefix(), cfg.GetBech32AccountPubPrefix()
+	cached := sdk.IsAddrCacheEnabled()
+	cfg.SetBech32PrefixForAccount("qor", "qorpub")
+	sdk.SetAddrCacheEnabled(false)
+	t.Cleanup(func() {
+		cfg.SetBech32PrefixForAccount(acc, accPub)
+		sdk.SetAddrCacheEnabled(cached)
+	})
+}
+
 func countEvents(ctx sdk.Context, typ string) int {
 	n := 0
 	for _, ev := range ctx.EventManager().Events() {
@@ -58,7 +84,7 @@ func countEvents(ctx sdk.Context, typ string) int {
 	return n
 }
 
-// QSR-2026-0304: after the v3.2.2 step every module account in the table is a
+// After the v3.2.2 step every module account in the table is a
 // stored ModuleAccount with its permissions, whatever was at its address
 // before, and existing accounts keep their account numbers.
 func TestMaterialiseModuleAccounts(t *testing.T) {

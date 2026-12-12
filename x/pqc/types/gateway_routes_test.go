@@ -12,7 +12,7 @@ import (
 // authorisation window shipped that way: the query was in the proto and in
 // the generated client, but the gateway file had never been regenerated, so
 // no wallet could read a window back (reported by the QoreX work, and the
-// same shape as QSR-2026-0236).
+// same shape as ).
 func TestEveryProtoRouteIsInTheGateway(t *testing.T) {
 	proto, err := os.ReadFile("../../../proto/qorechain/pqc/v1/query.proto")
 	if err != nil {

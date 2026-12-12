@@ -10,7 +10,7 @@ func testAuthority() string {
 	return sdk.AccAddress(make([]byte, 20)).String()
 }
 
-// QSR-2026-0434: the mode is a uint32 on the wire and is no longer narrowed at
+// The mode is a uint32 on the wire and is no longer narrowed at
 // decode time. ValidateBasic keeps the historical (narrowing) answer, because
 // it cannot tell the height; ValidateModeRange sees the value as sent.
 func TestAgentModeWireValue(t *testing.T) {
@@ -43,7 +43,7 @@ func TestAgentModeWireValue(t *testing.T) {
 	}
 }
 
-// QSR-2026-0435: each weight must be in [0, 1].
+// Each weight must be in [0, 1].
 func TestRewardWeightsBounds(t *testing.T) {
 	if err := DefaultRewardWeights().ValidateBounds(); err != nil {
 		t.Fatalf("defaults must pass: %v", err)
@@ -57,7 +57,7 @@ func TestRewardWeightsBounds(t *testing.T) {
 	}
 }
 
-// QSR-2026-0436 (c): genesis-only fields are bounded.
+// Genesis-only fields are bounded.
 func TestParamsBounds(t *testing.T) {
 	if err := DefaultParams().Validate(); err != nil {
 		t.Fatalf("defaults (the stored values on every network) must pass: %v", err)

@@ -14,7 +14,7 @@ import (
 	"github.com/qorechain/qorechain-core/app"
 )
 
-// QSR-2026-0044 / 0074: the start command of a community build refuses a
+// The start command of a community build refuses a
 // public network's home unless --community-unenforced-pqc is passed. The full
 // build always passes the guard.
 func TestStartRefusesCommunityBuildOnPublicNetwork(t *testing.T) {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
 // A stored parameter record and a genesis file written before v3.2.8 keep
@@ -61,13 +63,13 @@ func TestFinalizedBatchRetention(t *testing.T) {
 func TestGenesisEscrowLedger(t *testing.T) {
 	gs := DefaultGenesisState()
 	r := RollupConfig{
-		RollupID: "test-rollup", Creator: "qor1abc", Profile: ProfileDeFi, SettlementMode: SettlementOptimistic,
+		RollupID: "test-rollup", Creator: sdk.AccAddress(bytes.Repeat([]byte{1}, 20)).String(), Profile: ProfileDeFi, SettlementMode: SettlementOptimistic,
 		SequencerConfig: SequencerConfig{Mode: SequencerDedicated}, DABackend: DANative, BlockTimeMs: 1000,
 		MaxTxPerBlock: 10000, GasConfig: DefaultRollupGasConfig(), VMType: "evm",
-		ProofConfig: ProofConfig{System: ProofSystemFraud, ChallengeWindowSec: 604800}, StakeAmount: 10000000000,
+		ProofConfig: ProofConfig{System: ProofSystemFraud, ChallengeWindowSec: 604800}, StakeAmount: 9223372036854775807,
 	}
 	gs.Rollups = []RollupConfig{r}
-	gs.EscrowLedger = []RollupEscrowEntry{{RollupID: r.RollupID, Amount: 18446744073709551615}}
+	gs.EscrowLedger = []RollupEscrowEntry{{RollupID: r.RollupID, Amount: 9223372036854775807}}
 	if err := gs.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestGenesisEscrowLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(bz), `"amount":"18446744073709551615"`) {
+	if !strings.Contains(string(bz), `"amount":"9223372036854775807"`) {
 		t.Fatalf("ledger amount not encoded as a string: %s", bz)
 	}
 	var back GenesisState

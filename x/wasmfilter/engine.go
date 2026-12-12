@@ -29,6 +29,7 @@ type Filter struct {
 	compiledSize    func(sdk.Context) bool
 	shape           func(sdk.Context) bool
 	setupPriced     func(sdk.Context) bool
+	instConfig      func(sdk.Context, *wasmtypes.MsgUpdateInstantiateConfig) error
 }
 
 // CallSetupCharger is a Budget that also charges setting up a call

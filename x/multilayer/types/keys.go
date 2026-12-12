@@ -40,7 +40,45 @@ var (
 
 	// ParamsKey stores module parameters: 0x06 -> Params
 	ParamsKey = []byte{0x06}
+
+	// RejectedAnchorKeyPrefix records anchors removed by an upheld fraud
+	// challenge, so the same signed anchor cannot be submitted again
+	// (multilayer-anchor-height-monotonic, v3.2.9):
+	// 0x07 | layer_id | "/" | sha256(v2 anchor sign bytes) -> 0x01
+	RejectedAnchorKeyPrefix = []byte{0x07}
+
+	// RolledBackHeightKeyPrefix records layer heights whose anchor was
+	// removed by an upheld fraud challenge, which the layer creator may
+	// anchor again below the external high-water mark:
+	// 0x08 | layer_id | "/" | height(8 bytes) -> 0x01
+	RolledBackHeightKeyPrefix = []byte{0x08}
+
+	// ExternalAnchorHighKeyPrefix holds the highest layer height ever
+	// anchored through MsgAnchorState; settlement anchors and rollbacks never
+	// lower it: 0x09 | layer_id -> height(8 bytes)
+	ExternalAnchorHighKeyPrefix = []byte{0x09}
 )
+
+// RejectedAnchorKey is the record of a rolled-back anchor's signed bytes.
+func RejectedAnchorKey(layerID string, digest []byte) []byte {
+	key := append(append([]byte{}, RejectedAnchorKeyPrefix...), []byte(layerID)...)
+	key = append(key, '/')
+	return append(key, digest...)
+}
+
+// RolledBackHeightKey marks a layer height whose anchor was rolled back.
+func RolledBackHeightKey(layerID string, height uint64) []byte {
+	key := append(append([]byte{}, RolledBackHeightKeyPrefix...), []byte(layerID)...)
+	key = append(key, '/')
+	h := make([]byte, 8)
+	binary.BigEndian.PutUint64(h, height)
+	return append(key, h...)
+}
+
+// ExternalAnchorHighKey holds a layer's external anchor high-water mark.
+func ExternalAnchorHighKey(layerID string) []byte {
+	return append(append([]byte{}, ExternalAnchorHighKeyPrefix...), []byte(layerID)...)
+}
 
 // LayerKey returns the store key for a layer configuration
 func LayerKey(layerID string) []byte {

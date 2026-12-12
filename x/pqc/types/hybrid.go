@@ -107,8 +107,22 @@ func (sig PQCHybridSignature) Validate() error {
 	return nil
 }
 
-// HasPublicKey returns true if the signature includes a PQC public key
-// for auto-registration.
+// ValidateEmbeddedKey refuses an embedded public key that IsDegeneratePublicKey
+// flags (an ML-DSA key with an all-zero t1, whose signatures anyone can forge),
+// the rule pqc-degenerate-key-refused applies to stored keys. The embedded key
+// is never used to verify, so this only keeps a key nobody may register out of
+// the extension. Validate does not call it: Validate has no height, and the
+// ante applies it from FeaturePQCHybridEmbeddedKeyDegenerate.
+func (sig PQCHybridSignature) ValidateEmbeddedKey() error {
+	if sig.HasPublicKey() && IsDegeneratePublicKey(sig.AlgorithmID, sig.PQCPublicKey) {
+		return ErrWeakPQCKey.Wrap("the hybrid signature's embedded public key has an all-zero t1 part, so anyone can forge its signatures")
+	}
+	return nil
+}
+
+// HasPublicKey returns true if the signature carries an embedded PQC public
+// key. The chain never registers or verifies against it: a key is registered
+// only by an explicit MsgRegisterPQCKey / MsgRegisterPQCKeyV2.
 func (sig PQCHybridSignature) HasPublicKey() bool {
 	return len(sig.PQCPublicKey) > 0
 }

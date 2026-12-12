@@ -94,7 +94,7 @@ type featureSet map[string]bool
 
 func (f featureSet) ProtocolFeatureEnabled(_ sdk.Context, name string) bool { return f[name] }
 
-// QSR-2026-0052, consensus phase. With FeatureEVMUnprotectedTxRefusal off the
+// consensus phase. With FeatureEVMUnprotectedTxRefusal off the
 // guard behaves exactly as the mempool-only v3.2.1 guard (history replays
 // unchanged: an unprotected transaction included in a block still executes).
 // With it on, an unprotected transaction is refused in block execution and

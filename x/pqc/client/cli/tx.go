@@ -29,6 +29,8 @@ func GetTxCmd() *cobra.Command {
 		GetCmdMigratePQCKey(),
 		GetCmdOpenEVMWindow(),
 		GetCmdCloseEVMWindow(),
+		GetCmdOpenSVMWindow(),
+		GetCmdCloseSVMWindow(),
 		GetCmdAuthorizeEVMDelegation(),
 		GetCmdClearEVMDelegation(),
 		GetCmdGenKEMKey(),
@@ -263,8 +265,7 @@ const flagPQCKey = "pqc-key"
 // checkRegisterKeyType refuses key types that would lock the account. A
 // classical_only registration stores no post-quantum key; under the
 // hybrid-required posture the account can then never produce the signature
-// every later transaction needs, and before v3.2.3 nothing could repair it
-// (QSR-2026-0550, 0400).
+// every later transaction needs, and before v3.2.3 nothing could repair it.
 func checkRegisterKeyType(keyType string) error {
 	switch keyType {
 	case types.KeyTypeHybrid, types.KeyTypePQCOnly:

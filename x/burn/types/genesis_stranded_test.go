@@ -8,7 +8,7 @@ import (
 	"cosmossdk.io/math"
 )
 
-// QSR-2026-0473: the stranded share record is part of the genesis state. It
+// The stranded share record is part of the genesis state. It
 // is optional (older files have no field), validated when present, and
 // omitted from the JSON when absent.
 func TestGenesisStrandedRewards(t *testing.T) {

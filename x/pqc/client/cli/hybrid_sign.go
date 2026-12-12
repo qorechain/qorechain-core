@@ -1,5 +1,3 @@
-//go:build full
-
 package cli
 
 import (
@@ -30,6 +28,7 @@ import (
 	"cosmossdk.io/x/tx/signing/textual"
 	upgradetypes "cosmossdk.io/x/upgrade/types"
 
+	bip39 "github.com/cosmos/go-bip39"
 	qpqc "github.com/qorechain/qorechain-pqc/go"
 
 	"github.com/qorechain/qorechain-core/x/pqc/types"
@@ -49,16 +48,59 @@ func pqcSignerCommands() []*cobra.Command {
 // is the legacy mnemonic-only derivation. See [[chain-pqc-standards-migration]].
 //
 // Neither derivation takes the BIP-39 passphrase: the words alone reproduce the
-// post-quantum key (QSR-2026-0401).
+// post-quantum key.
+//
+// Both inputs are put in their canonical form first, the form the SDK and the
+// wallet adapter derive from: the address as the lower-case bech32 string of
+// its bytes (an upper-case or otherwise re-encoded spelling of the same
+// account derives the same key), and the mnemonic as valid BIP-39 words in
+// lower case separated by single spaces. A canonical input derives exactly
+// what it always did; an address that is not bech32 or a phrase that is not
+// a valid BIP-39 mnemonic is refused instead of silently deriving a key
+// nobody can reproduce.
 func deriveDilithiumSeed(derivation, address, mnemonic string) ([]byte, error) {
+	words, err := canonicalMnemonic(mnemonic)
+	if err != nil {
+		return nil, err
+	}
 	switch derivation {
 	case "bridge", "mnemonic-only":
-		return qpqc.Shake256([]byte(mnemonic), 32), nil
+		return qpqc.Shake256([]byte(words), 32), nil
 	case "adapter", "":
-		return qpqc.Shake256([]byte("qorechain:pqc:v1|"+address+"|"+mnemonic), 32), nil
+		addr, err := canonicalPQCAddress(address)
+		if err != nil {
+			return nil, err
+		}
+		return qpqc.Shake256([]byte("qorechain:pqc:v1|"+addr+"|"+words), 32), nil
 	default:
 		return nil, fmt.Errorf("unknown derivation %q (use adapter|bridge)", derivation)
 	}
+}
+
+// canonicalPQCAddress returns the lower-case bech32 form of an account
+// address, the form the address-bound derivation is defined on.
+func canonicalPQCAddress(address string) (string, error) {
+	a, err := sdk.AccAddressFromBech32(strings.TrimSpace(address))
+	if err != nil {
+		return "", fmt.Errorf("address %q is not a bech32 account address: %w", address, err)
+	}
+	return a.String(), nil
+}
+
+// canonicalMnemonic returns a BIP-39 phrase as lower-case words separated by
+// single spaces, and refuses a phrase that is not a valid mnemonic (unknown
+// word, wrong length or checksum).
+func canonicalMnemonic(mnemonic string) (string, error) {
+	words := strings.Join(strings.Fields(strings.ToLower(mnemonic)), " ")
+	if words == "" {
+		return "", fmt.Errorf("empty mnemonic")
+	}
+	// MnemonicToByteArray checks the word list, the word count and the
+	// checksum (IsMnemonicValid alone does not check the checksum).
+	if _, err := bip39.MnemonicToByteArray(words); err != nil {
+		return "", fmt.Errorf("the phrase is not a valid BIP-39 mnemonic (check the words, their number and their order): %w", err)
+	}
+	return words, nil
 }
 
 // getCmdRecoverPQCKey deterministically reconstructs an account's ML-DSA-87 key
@@ -69,11 +111,21 @@ func getCmdRecoverPQCKey() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "recover-key [name] [address]",
 		Short: "Recover a Dilithium-5 key deterministically from a mnemonic (read from stdin)",
-		Long: `Reconstruct the canonical ML-DSA-87 keypair for [address] from its BIP-39
-mnemonic, using the ecosystem-standard derivation
-shake256("qorechain:pqc:v1|" + address + "|" + mnemonic) as the FIPS-204 seed —
-byte-identical to the SDK / wallet-adapter, so the recovered key matches the one
-registered on-chain. The mnemonic is read from STDIN. Stores the private key under
+		Long: `Reconstruct the ML-DSA-87 keypair for [address] from its BIP-39 mnemonic,
+using the address-bound derivation
+shake256("qorechain:pqc:v1|" + address + "|" + mnemonic) as the FIPS-204 seed.
+
+Both inputs are canonicalised first: the address as the lower-case bech32
+string of the account, the mnemonic as its valid BIP-39 words in lower case
+separated by single spaces. That is the form the Go SDK's unified account and
+the wallet adapter derive from, so the recovered key matches a key registered
+from them. An address that is not bech32, or a phrase that is not a valid
+BIP-39 mnemonic, is refused.
+
+Only derived keys can be recovered: a key made by ` + "`tx pqc gen-key`" + ` is random
+and exists only in its key file.
+
+The mnemonic is read from STDIN. The private key is stored under
 <home>/pqc/<name>.dilithium (0600) for use with ` + "`tx pqc cosign`" + `:
 
   echo "<24 words>" | qorechaind tx pqc recover-key mykey <qor1address>`,
@@ -125,7 +177,7 @@ const flagForce = "force"
 
 // warnLegacyDerivation flags the mnemonic-only "bridge" derivation. It gives
 // every address of a mnemonic the same post-quantum key and remains only so
-// keys registered with it can be recovered and rotated away (QSR-2026-0401).
+// keys registered with it can be recovered and rotated away.
 func warnLegacyDerivation(cmd *cobra.Command, derivation string) {
 	if derivation == "bridge" || derivation == "mnemonic-only" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "WARNING: the bridge (mnemonic-only) derivation is deprecated: it gives every "+
@@ -136,8 +188,7 @@ func warnLegacyDerivation(cmd *cobra.Command, derivation string) {
 
 // storeNewPQCKey writes a private key under <home>/pqc/<name>.dilithium without
 // ever silently replacing one. A registered key that is overwritten is lost
-// for good: registration is one-shot and rotation needs the old key
-// (QSR-2026-0563). With force the existing file is first renamed to a
+// for good: registration is one-shot and rotation needs the old key. With force the existing file is first renamed to a
 // timestamped backup.
 func storeNewPQCKey(cmd *cobra.Command, home, name string, sk []byte, force bool) error {
 	if err := os.MkdirAll(pqcKeyDir(home), 0o700); err != nil {
@@ -293,7 +344,11 @@ neither can cover the PQC extension.`,
 			if err != nil {
 				return err
 			}
-			return hybridCosignBroadcast(cmd, clientCtx, rawTx.Body.Messages, rawTx.Body.Memo, rawTx.Body.TimeoutHeight, rawTx.AuthInfo.Fee, sk)
+			// Every field of the body (timeout height and timestamp, unordered,
+			// memo, extension options) and the auth info's fee and tip are
+			// signed as given; only signer infos and signatures are this
+			// command's own.
+			return hybridCosignBroadcast(cmd, clientCtx, rawTx.Body, rawTx.AuthInfo.Fee, rawTx.AuthInfo.Tip, sk)
 		},
 	}
 	cmd.Flags().String("pqc-key", "", "name of the Dilithium key (created with `tx pqc gen-key`)")
@@ -386,7 +441,10 @@ func autoSignBytes(chainID string, features func() ([]*types.ProtocolFeatureStat
 	return types.SignBytesVersionForApplied(chainID, applied), nil
 }
 
-func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []*codectypes.Any, memo string, timeoutHeight uint64, fee *txtypes.Fee, pqcSk []byte) error {
+func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, body *txtypes.TxBody, fee *txtypes.Fee, tip *txtypes.Tip, pqcSk []byte) error {
+	if body == nil || len(body.Messages) == 0 {
+		return fmt.Errorf("the transaction carries no message")
+	}
 	version, err := resolveSignBytes(cmd, clientCtx)
 	if err != nil {
 		return err
@@ -422,6 +480,11 @@ func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []
 	if err != nil {
 		return err
 	}
+	// An unordered transaction carries no signer sequence: its body's
+	// timeout_timestamp is its nonce, and the chain refuses a sequence on it.
+	if body.Unordered {
+		seq = 0
+	}
 
 	// AuthInfo: single signer (from account's secp256k1 key) in the chosen
 	// classical sign mode + fee. The mode is part of the auth info, so the
@@ -439,6 +502,7 @@ func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []
 			Sequence: seq,
 		}},
 		Fee: fee,
+		Tip: tip,
 	}
 	authInfoBytes, err := authInfo.Marshal()
 	if err != nil {
@@ -447,7 +511,9 @@ func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []
 
 	// B0 = canonical body bytes WITHOUT the PQC extension (the chain re-derives
 	// the same B0 by stripping the extension).
-	bodyNoExt := &txtypes.TxBody{Messages: msgs, Memo: memo, TimeoutHeight: timeoutHeight}
+	// Every other field of the input body is kept as it is, and so signed by
+	// both signatures; a hybrid extension already in the input is replaced.
+	bodyNoExt := cosignBodyWithoutPQCExt(body)
 	b0, err := bodyNoExt.Marshal()
 	if err != nil {
 		return err
@@ -470,12 +536,9 @@ func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []
 	if err != nil {
 		return err
 	}
-	bodyWithExt := &txtypes.TxBody{
-		Messages:         msgs,
-		Memo:             memo,
-		TimeoutHeight:    timeoutHeight,
-		ExtensionOptions: []*codectypes.Any{{TypeUrl: types.HybridSigTypeURL, Value: extVal}},
-	}
+	bodyWithExt := *bodyNoExt
+	bodyWithExt.ExtensionOptions = append(append([]*codectypes.Any(nil), bodyNoExt.ExtensionOptions...),
+		&codectypes.Any{TypeUrl: types.HybridSigTypeURL, Value: extVal})
 	bodyWithExtBytes, err := bodyWithExt.Marshal()
 	if err != nil {
 		return err
@@ -520,6 +583,22 @@ func hybridCosignBroadcast(cmd *cobra.Command, clientCtx client.Context, msgs []
 		return err
 	}
 	return deliverSignedTx(cmd, clientCtx, txBytes)
+}
+
+// cosignBodyWithoutPQCExt is a copy of body without any hybrid signature
+// extension: B0, as the chain re-derives it from the final body (it drops
+// only that extension and keeps every other field and the order of the other
+// extensions).
+func cosignBodyWithoutPQCExt(body *txtypes.TxBody) *txtypes.TxBody {
+	out := *body
+	out.ExtensionOptions = nil
+	for _, o := range body.ExtensionOptions {
+		if o != nil && o.GetTypeUrl() == types.HybridSigTypeURL {
+			continue
+		}
+		out.ExtensionOptions = append(out.ExtensionOptions, o)
+	}
+	return &out
 }
 
 // resolveClassicalSignMode picks the sign mode of the classical signature.
@@ -663,7 +742,7 @@ func getCmdRotatePQCKey() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rotate-key",
 		Short: "Rotate your ML-DSA-87 key to a new key of the same algorithm (mnemonic on stdin)",
-		Long: `Replace your account's PQC key with a NEW key of the SAME algorithm —
+		Long: `Replace your account's PQC key with a NEW key of the SAME algorithm,
 to move a legacy-derived key onto the canonical derivation, or to retire a
 compromised key. The mnemonic is read from STDIN. Both the OLD and NEW keys sign
 the domain-separated bytes "qorechain-pqc-rotate-v1|chainid|algo|address|old|new";
@@ -672,12 +751,18 @@ the rotation tx is cosigned (hybrid) with the old key so it passes the PQC ante.
   # move a chain-bridge (legacy) key to the canonical adapter derivation
   echo "<24 words>" | qorechaind tx pqc rotate-key \
     --from mykey --old-derivation bridge --new-derivation adapter \
-    --fees 2000uqor --chain-id qorechain-diana
+    --fees 50000uqor --chain-id qorechain-diana
 
   # rotate a compromised key to a fresh random key stored locally as <name>
   echo "<24 words>" | qorechaind tx pqc rotate-key \
     --from mykey --old-derivation adapter --new-random --new-key-out mykey-new \
-    --fees 2000uqor --chain-id qorechain-diana`,
+    --fees 50000uqor --chain-id qorechain-diana
+
+The transaction uses --gas (500000 when not given), so --fees must cover that
+gas at the network's minimum gas price: 50000uqor at 0.1 uqor per gas unit.
+The mnemonic is canonicalised as for recover-key, and --old-derivation must
+name the derivation the current key was registered with (bridge by default,
+adapter for keys from the SDK or the wallet adapter).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			clientCtx, err := client.GetClientTxContext(cmd)
@@ -803,7 +888,7 @@ the rotation tx is cosigned (hybrid) with the old key so it passes the PQC ante.
 				}
 			}
 			fee := &txtypes.Fee{Amount: feeCoins, GasLimit: gas}
-			return hybridCosignBroadcast(cmd, clientCtx, []*codectypes.Any{msgAny}, "", 0, fee, oldSk)
+			return hybridCosignBroadcast(cmd, clientCtx, &txtypes.TxBody{Messages: []*codectypes.Any{msgAny}}, fee, nil, oldSk)
 		},
 	}
 	cmd.Flags().String("old-derivation", "bridge", "derivation of the CURRENT key: bridge (shake256(mnemonic), chain-bridge/faucet-api) | adapter (address-bound, SDK/wallet-adapter)")
@@ -843,4 +928,14 @@ func loadPQCPrivKey(home, name string) ([]byte, error) {
 		return nil, fmt.Errorf("load PQC key %q: %w (generate one with `tx pqc gen-key`)", name, err)
 	}
 	return hex.DecodeString(string(raw))
+}
+
+// SignMLDSA87WithKey signs msg with the local ML-DSA-87 key keyName (the QCB
+// attestation commands use it).
+func SignMLDSA87WithKey(home, keyName string, msg []byte) ([]byte, error) {
+	sk, err := loadPQCPrivKey(home, keyName)
+	if err != nil {
+		return nil, err
+	}
+	return qpqc.MLDSA87.Sign(sk, msg)
 }

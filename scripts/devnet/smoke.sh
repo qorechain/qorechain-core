@@ -9,7 +9,7 @@
 #
 # Usage:
 #   docker compose -f docker-compose.devnet.yml up -d
-#   ./scripts/devnet/smoke.sh
+# /scripts/devnet/smoke.sh
 #
 # Exit codes: 0 = all pass, 1 = test 1 fail, 2 = test 2 fail, 3 = test 3 fail.
 

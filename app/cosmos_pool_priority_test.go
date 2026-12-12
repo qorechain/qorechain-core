@@ -9,6 +9,8 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkmempool "github.com/cosmos/cosmos-sdk/types/mempool"
+
+	gasabstractionmod "github.com/qorechain/qorechain-core/x/gasabstraction"
 )
 
 // feeMemTx is a memTx that carries a real fee, so the production priority
@@ -98,4 +100,30 @@ type feeMemTxSigners struct{}
 
 func (feeMemTxSigners) GetSigners(tx sdk.Tx) ([]sdkmempool.SignerData, error) {
 	return memTxSigners{}.GetSigners(tx.(feeMemTx).memTx)
+}
+
+// A fee paid in another token and converted by the ante
+// handler ranks by the native amount the conversion paid, as the CheckTx
+// context carries it; without the value it ranks on the fee coin, as before.
+func TestCosmosTxPriorityRanksTheConvertedFee(t *testing.T) {
+	p := cosmosTxPriority(uqorDenom)
+	ctx := proposalCtx(-1)
+	foreign := feeMemTx{memTx: &memTx{gas: 200_000}, fee: sdk.NewCoins(sdk.NewInt64Coin("ibc/USDC", 5))}
+	if !p.GetTxPriority(ctx, foreign).IsZero() {
+		t.Fatal("an unconverted foreign fee ranks above zero")
+	}
+	converted := gasabstractionmod.ContextWithConvertedFee(ctx, math.NewInt(40_000))
+	got := p.GetTxPriority(converted, foreign)
+	if want := p.GetTxPriority(ctx, priceTx(0, 40_000, 200_000)); !got.Equal(want) {
+		t.Fatalf("converted fee ranks %s, want %s (same as 40000 uqor paid natively)", got, want)
+	}
+	// A zero conversion falls back to the fee coin lookup.
+	if !p.GetTxPriority(gasabstractionmod.ContextWithConvertedFee(ctx, math.ZeroInt()), foreign).IsZero() {
+		t.Fatal("a zero converted fee changed the ranking")
+	}
+	// The evicting wrapper ranks with the same value.
+	m := newEvictingMempool(nil, p, log.NewNopLogger())
+	if !m.priorityOf(converted, foreign).Equal(got) {
+		t.Fatal("the evicting wrapper ranks the converted fee differently")
+	}
 }

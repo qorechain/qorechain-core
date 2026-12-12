@@ -12,7 +12,7 @@ import (
 // state: the wrapping below is the v3.2.0 text, and Base58Decode keeps its own
 // messages byte for byte. From v3.2.2 (FeatureSVMBase58Canonical) the target
 // must also be the canonical spelling of the address, so one program is named
-// by one string in stored messages and events (QSR-2026-0262). Below the plan
+// by one string in stored messages and events. Below the plan
 // height the lenient decode runs, as it did when those blocks were made.
 func decodeCrossVMProgramAddress(target string, canonical bool) ([32]byte, error) {
 	decode := svmtypes.Base58Decode

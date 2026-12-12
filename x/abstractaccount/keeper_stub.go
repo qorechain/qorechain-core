@@ -44,8 +44,8 @@ func (k *StubKeeper) AuthorizeAction(_ sdk.Context, _ string, _, _, _ []byte, _ 
 func (k *StubKeeper) EnforceAuthenticatorSpend(_ sdk.Context, _ string, _ []byte, _ sdk.Coins) error {
 	return types.ErrModuleDisabled
 }
-func (k *StubKeeper) SetEVMKeeper(_ *evmkeeper.Keeper)      {}
-func (k *StubKeeper) SetBankKeeper(_ types.BankKeeper)      {}
+func (k *StubKeeper) SetEVMKeeper(_ *evmkeeper.Keeper)                {}
+func (k *StubKeeper) SetBankKeeper(_ types.BankKeeper)                {}
 func (k *StubKeeper) InitGenesis(_ sdk.Context, _ types.GenesisState) {}
 func (k *StubKeeper) ExportGenesis(_ sdk.Context) *types.GenesisState {
 	return types.DefaultGenesisState()

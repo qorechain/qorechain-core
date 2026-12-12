@@ -1,7 +1,6 @@
 package types_test
 
 import (
-	"sync"
 	"testing"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -9,20 +8,8 @@ import (
 	"github.com/qorechain/qorechain-core/x/crossvm/types"
 )
 
-var setBech32Once sync.Once
-
-func initBech32() {
-	setBech32Once.Do(func() {
-		config := sdk.GetConfig()
-		config.SetBech32PrefixForAccount("qor", "qorpub")
-		config.SetBech32PrefixForValidator("qorvaloper", "qorvaloperpub")
-		config.SetBech32PrefixForConsensusNode("qorvalcons", "qorvalconspub")
-	})
-}
-
 func validQorAddress(t *testing.T) string {
 	t.Helper()
-	initBech32()
 	addr := make([]byte, 20) // zero-filled 20 bytes
 	bech32Addr, err := sdk.Bech32ifyAddressBytes("qor", addr)
 	if err != nil {

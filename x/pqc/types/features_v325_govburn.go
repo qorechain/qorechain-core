@@ -4,7 +4,7 @@ package types
 // of them is off, so history replays byte-identically.
 const (
 	// FeatureGovExpeditedKeepsVotes keeps the votes of an expedited proposal
-	// that fails its expedited tally (QSR-2026-0628). x/gov deletes every vote
+	// that fails its expedited tally. x/gov deletes every vote
 	// as it counts it, so a failed expedited proposal converted to a regular
 	// one reached its regular end with only the votes cast after the
 	// conversion. With the switch the votes stay and count again at the
@@ -15,15 +15,14 @@ const (
 	FeatureGovExpeditedKeepsVotes = "gov-expedited-keeps-votes"
 
 	// FeatureBurnFailedTxConvertedFee makes the failed_tx burn channel record
-	// a fee paid in a converted (non-native) denom (QSR-2026-0624 F-1,
-	// QSR-2026-0633). The channel re-derived the fee from the transaction,
+	// a fee paid in a converted (non-native) denom. The channel re-derived the fee from the transaction,
 	// which still carries the foreign denom after conversion, so it recorded
 	// nothing for it; with the switch it records the uqor the conversion paid
 	// to the fee collector.
 	FeatureBurnFailedTxConvertedFee = "burn-failed-tx-converted-fee"
 
 	// FeatureGasAbstractionPoolTypePricing fixes how a fee paid in a foreign
-	// token is valued (QSR-2026-0634). Pool pricing read the pool's running
+	// token is valued. Pool pricing read the pool's running
 	// average of its reserve ratio for every pool type, which is the wrong
 	// price for a StableSwap pool, and never looked at what the pool would
 	// really pay for the amount; the per-transaction bound was skipped when

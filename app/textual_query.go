@@ -140,16 +140,28 @@ func (s *textualQueryServer) TextualSignDoc(goCtx context.Context, req *pqctypes
 
 	sdkCtx := sdk.UnwrapSDKContext(goCtx).WithGasMeter(storetypes.NewGasMeter(TextualQueryGasLimit))
 	deadline := time.Now().Add(TextualQueryTimeout)
-	lookups := 0
+	// The renderer asks for a denom's metadata once per coin it shows, fee
+	// included, so 32 one-coin messages plus a fee asked 33 times for the same
+	// denom. Each distinct denom is read once and counted once:
+	// the bound is on distinct denoms, which is what costs store reads.
+	type denomMeta struct {
+		md  *bankv1beta1.Metadata
+		err error
+	}
+	seen := make(map[string]denomMeta)
 	metadata := func(ctx context.Context, denom string) (*bankv1beta1.Metadata, error) {
-		lookups++
-		if lookups > TextualQueryMaxDenoms {
-			return nil, status.Errorf(codes.InvalidArgument, "more than %d denom lookups", TextualQueryMaxDenoms)
+		if m, ok := seen[denom]; ok {
+			return m.md, m.err
+		}
+		if len(seen) >= TextualQueryMaxDenoms {
+			return nil, status.Errorf(codes.InvalidArgument, "more than %d distinct denoms", TextualQueryMaxDenoms)
 		}
 		if time.Now().After(deadline) {
 			return nil, status.Error(codes.DeadlineExceeded, "textual rendering took too long")
 		}
-		return s.metadata(ctx, denom)
+		md, err := s.metadata(ctx, denom)
+		seen[denom] = denomMeta{md: md, err: err}
+		return md, err
 	}
 	h, err := textual.NewSignModeHandler(textual.SignModeOptions{CoinMetadataQuerier: metadata, FileResolver: s.registry})
 	if err != nil {

@@ -60,7 +60,7 @@ func (pw PolicyWeights) Validate() error {
 	return nil
 }
 
-// Architecture bounds for a policy stored by governance (QSR-2026-0012). The
+// Architecture bounds for a policy stored by governance. The
 // network the chain runs is 25 -> [256, 256] -> 5, 73,733 parameters; these
 // bounds leave generous room for a retrained policy and nothing for one that
 // would make EndBlock inference expensive or wrap the parameter count.

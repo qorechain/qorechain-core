@@ -58,6 +58,12 @@ services:
       # Network peers — "<node_id>@<host>:<port>,…".
       - SEEDS=${SEEDS:-}
       - PERSISTENT_PEERS=${PERSISTENT_PEERS:-}
+      # From v3.2.9 a new node joins by state sync (or a restored snapshot of
+      # data/), never by replaying the network from its genesis: two trusted
+      # RPC servers and a recent trusted block (height + hash).
+      - STATESYNC_RPC=${STATESYNC_RPC:-}
+      - TRUST_HEIGHT=${TRUST_HEIGHT:-}
+      - TRUST_HASH=${TRUST_HASH:-}
       - MIN_GAS_PRICE=${MIN_GAS_PRICE:-0.001uqor}
       - ENABLE_SWAGGER=${ENABLE_SWAGGER:-false}
       - LD_LIBRARY_PATH=/usr/local/lib

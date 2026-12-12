@@ -34,3 +34,35 @@ var (
 	// taken (svm-simulation-bounded). Simulations only; never in a block.
 	ErrSimulationBusy = errorsmod.Register(ModuleName, 24, "svm simulation slots busy, retry later")
 )
+
+// v3.2.9 Solana wire-format transactions. Codes start at 40 so other v3.2.9
+// work registering the next free codes cannot collide.
+var (
+	ErrInvalidSolanaTx        = errorsmod.Register(ModuleName, 40, "invalid solana transaction")
+	ErrSolanaTxReplay         = errorsmod.Register(ModuleName, 41, "solana transaction already processed")
+	ErrSolanaTxNotEnabled     = errorsmod.Register(ModuleName, 42, "solana wire-format transactions are not enabled")
+	ErrSolanaSignerNotAllowed = errorsmod.Register(ModuleName, 43, "solana signer may not act for this account")
+	ErrSolanaTxFailed         = errorsmod.Register(ModuleName, 44, "solana transaction failed")
+)
+
+// v3.2.9 incident-variant fixes. Codes start at 80 so the other v3.2.9 SVM
+// branches (loader, address lookup tables) registering the next free codes
+// cannot collide.
+var (
+	// ErrSVMLaneTripped refuses an SVM execution, deploy or account creation
+	// while the circuit breaker has tripped the SVM lane
+	// (svm-lane-circuit-breaker).
+	ErrSVMLaneTripped = errorsmod.Register(ModuleName, 80, "svm lane closed by the circuit breaker")
+)
+
+// v3.2.9 BPF Upgradeable Loader (svm-upgradeable-loader). Codes 70-79 (60-61
+// are the address lookup tables, 80 the lane circuit breaker).
+var (
+	// ErrLoaderInstruction is a loader instruction refused for its data,
+	// accounts or account states (Solana's InvalidArgument,
+	// InvalidAccountData, AccountAlreadyInitialized and the like).
+	ErrLoaderInstruction = errorsmod.Register(ModuleName, 70, "upgradeable loader instruction failed")
+	// ErrLoaderAuthority is a loader instruction refused because the recorded
+	// authority did not sign, does not match, or the program is immutable.
+	ErrLoaderAuthority = errorsmod.Register(ModuleName, 71, "upgradeable loader authority check failed")
+)

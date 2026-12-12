@@ -11,8 +11,7 @@ import (
 // CompressedSecp256k1Size is the length of a compressed secp256k1 public key.
 const CompressedSecp256k1Size = 33
 
-// ValidateClassicalKey checks the ecdsa_pubkey a PQC key registration carries
-// (QSR-2026-0281). The field is optional: empty is accepted and means "not
+// ValidateClassicalKey checks the ecdsa_pubkey a PQC key registration carries. The field is optional: empty is accepted and means "not
 // given". A non-empty value must be a 33-byte compressed secp256k1 point that
 // belongs to the signer, under either address derivation the chain uses:
 // eth_secp256k1 (keccak, the unified qor1/0x account) or Cosmos secp256k1

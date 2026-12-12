@@ -166,6 +166,19 @@ func (gs GenesisState) Validate() error {
 		}
 	}
 
+	// A schema-1 file came from an export of this module's own records, so
+	// every account must be one the message server could have written: bech32 addresses, no duplicate account (the store keys
+	// accounts by address, so the second would overwrite the first), every
+	// authenticator well formed, and no public key indexed by two accounts
+	// (InitGenesis builds the reverse index, the later account would take the
+	// key over). Schema 0 files predate the export of these records and are
+	// only held to the nonce rule above.
+	if gs.Schema >= GenesisSchemaVersion {
+		if err := validateGenesisAccounts(gs.Accounts); err != nil {
+			return err
+		}
+	}
+
 	seenNonce := make(map[string]struct{}, len(gs.AuthNonces))
 	for i, n := range gs.AuthNonces {
 		if _, _, err := bech32.DecodeAndConvert(n.Account); err != nil {
@@ -206,6 +219,57 @@ func (gs GenesisState) Validate() error {
 			return fmt.Errorf("spend_accumulators_int[%d]: duplicate key", i)
 		}
 		seenSpendInt[string(s.KeySuffix)] = struct{}{}
+	}
+	return nil
+}
+
+// validateGenesisAccounts checks the accounts of a schema-1 genesis.
+func validateGenesisAccounts(accounts []AbstractAccount) error {
+	seenAcc := make(map[string]struct{}, len(accounts))
+	indexed := make(map[string]string)
+	for i, acc := range accounts {
+		if _, _, err := bech32.DecodeAndConvert(acc.Address); err != nil {
+			return fmt.Errorf("accounts[%d]: address %q: %w", i, acc.Address, err)
+		}
+		if _, dup := seenAcc[acc.Address]; dup {
+			return fmt.Errorf("accounts[%d]: duplicate account %s", i, acc.Address)
+		}
+		seenAcc[acc.Address] = struct{}{}
+		if acc.Owner != "" {
+			if _, _, err := bech32.DecodeAndConvert(acc.Owner); err != nil {
+				return fmt.Errorf("accounts[%d]: owner %q: %w", i, acc.Owner, err)
+			}
+		}
+		for j, rule := range acc.SpendingRules {
+			if err := ValidateSpendingRuleBounds(rule); err != nil {
+				return fmt.Errorf("accounts[%d] (%s): spending_rules[%d]: %w", i, acc.Address, j, err)
+			}
+			if err := ValidateAllowedDenomsCount(rule); err != nil {
+				return fmt.Errorf("accounts[%d] (%s): spending_rules[%d]: %w", i, acc.Address, j, err)
+			}
+		}
+		for j, a := range acc.Authenticators {
+			if err := ValidateAuthenticatorStrictScopes(a); err != nil {
+				return fmt.Errorf("accounts[%d] (%s): authenticators[%d]: %w", i, acc.Address, j, err)
+			}
+			if a.SpendRule != nil {
+				if err := ValidateSpendingRuleBounds(*a.SpendRule); err != nil {
+					return fmt.Errorf("accounts[%d] (%s): authenticators[%d] spend_rule: %w", i, acc.Address, j, err)
+				}
+				if err := ValidateAllowedDenomsCount(*a.SpendRule); err != nil {
+					return fmt.Errorf("accounts[%d] (%s): authenticators[%d] spend_rule: %w", i, acc.Address, j, err)
+				}
+			}
+			if a.Revoked {
+				continue
+			}
+			k := string(AuthIndexKey(a.Scheme, a.PubKey))
+			if prev, dup := indexed[k]; dup {
+				return fmt.Errorf("accounts[%d] (%s): authenticators[%d]: %s key %x is already linked to %s",
+					i, acc.Address, j, a.Scheme, a.PubKey, prev)
+			}
+			indexed[k] = acc.Address
+		}
 	}
 	return nil
 }

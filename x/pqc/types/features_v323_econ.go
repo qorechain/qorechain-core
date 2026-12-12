@@ -4,7 +4,7 @@ package types
 // ReleaseV3_2_3ProtocolFeatures.
 const (
 	// x/inflation: the schedule year advances after params.EpochsPerYear()
-	// epochs instead of after a fixed 365 (QSR-2026-0443). Identical for the
+	// epochs instead of after a fixed 365. Identical for the
 	// mainnet epoch length of 43200 blocks.
 	FeatureInflationYearByEpochLength = "inflation-year-by-epoch-length"
 )

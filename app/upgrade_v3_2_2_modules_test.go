@@ -27,7 +27,7 @@ func (s *memChainConfigs) SetChainConfig(_ sdk.Context, cc bridgetypes.ChainConf
 	return nil
 }
 
-// QSR-2026-0016: the handler folds known statuses to lower case, turns anything
+// The handler folds known statuses to lower case, turns anything
 // else into "paused", leaves valid ones alone, and is idempotent.
 func TestNormaliseBridgeStatuses(t *testing.T) {
 	store := &memChainConfigs{m: map[string]bridgetypes.ChainConfig{}}

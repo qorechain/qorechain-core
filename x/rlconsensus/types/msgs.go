@@ -34,7 +34,7 @@ func (m *MsgSetAgentMode) AgentModeValue() AgentMode {
 }
 
 // ValidateModeRange checks the mode as it was sent on the wire, before any
-// narrowing (QSR-2026-0434): 257 is refused, not read as 1.
+// narrowing: 257 is refused, not read as 1.
 func (m *MsgSetAgentMode) ValidateModeRange() error {
 	if m.Mode > uint32(AgentModePaused) {
 		return errorsmod.Wrapf(ErrInvalidAgentMode, "invalid mode: %d", m.Mode)

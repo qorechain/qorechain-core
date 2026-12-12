@@ -66,7 +66,15 @@ const AllRuntimeFlags = RuntimeFlagByteMetering | RuntimeFlagFullResult | Runtim
 	RuntimeFlagPDASigningMeter | RuntimeFlagReentrancyGuard | RuntimeFlagATAPayerSystem |
 	RuntimeFlagResultSizeExact | RuntimeFlagSystemSeedCPI | RuntimeFlagNestedAttrib |
 	RuntimeFlagResultBounded | RuntimeFlagSeedBases | RuntimeFlagRegistrySharedCharge |
-	RuntimeFlagSystemOwnerChecks
+	RuntimeFlagSystemOwnerChecks | RuntimeFlagSolanaABI | RuntimeFlagLogsReturnData |
+	RuntimeFlagDuplicateAccounts | RuntimeFlagRemainingCUStaged |
+	RuntimeFlagLoaderCPI |
+	RuntimeFlagSysvarSyscalls | RuntimeFlagCryptoSyscalls | RuntimeFlagCryptoStaged |
+	RuntimeHeapFrameMask | RuntimeFlagLookupTables |
+	RuntimeFlagInnerInstructions |
+	RuntimeFlagFailedCalleeUnits | RuntimeFlagV0StackGaps | RuntimeFlagCryptoSurcharge |
+	RuntimeFlagTraceCap | RuntimeFlagSiblingEpochStake |
+	RuntimeFlagPDASearchPerAttempt | RuntimeFlagWorkSurcharge
 
 // FlagReporter is a runtime that reports the v3 flags it knows.
 type FlagReporter interface {

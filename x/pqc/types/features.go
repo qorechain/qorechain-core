@@ -84,7 +84,10 @@ const (
 	FeatureBridgeValidation = "bridge-validation"
 	// Burn: the failed_tx burn channel applies.
 	FeatureBurnFailedTx = "burn-failed-tx"
-	// Inflation: an emission cap of zero or omitted is refused, not unlimited.
+	// Inflation: while an emission cap is stored, an update that omits it or
+	// sets it to zero (which would remove it) or sets it below what is
+	// already minted is refused. With no cap stored, zero still means
+	// uncapped, as before.
 	FeatureInflationEmissionCapGuard = "inflation-emission-cap-guard"
 	// Governance proposer reward is bounded.
 	FeatureGovProposerRewardCap = "gov-proposer-reward-cap"
@@ -226,7 +229,7 @@ var ReleaseV3_2_8ProtocolFeatures = concatFeatures(
 	V328RDKModeFeatures,
 	V328AIFeatures,
 	V328SVMFeatures,
-	V328QSR2Features,
+	V328Fix2Features,
 	V328WasmFilterFeatures,
 	V328AMMRLAIFeatures,
 	V328WasmAuthzFeatures,
@@ -235,16 +238,56 @@ var ReleaseV3_2_8ProtocolFeatures = concatFeatures(
 	V328XVMAuthzFeatures,
 )
 
+// ReleaseV3_2_9ProtocolFeatures is what the v3.2.9 release handler enables at
+// its plan height. Each item of the release keeps its list in its own file.
+var ReleaseV3_2_9ProtocolFeatures = concatFeatures(
+	V329SVMFeatures,
+	V329EVMFeatures,
+	V329FixFeatures,
+	V329QCBFeatures,
+	V329SVM2Features,
+	V329SVMSysvarFeatures,
+	V329Fix2Features,
+	V329TestNativeFeatures,
+	V329IncidentFeatures,
+	V329AuditFeatures,
+	V329TestEVMFeatures,
+	V329TestWasmFeatures,
+	V329TestXVMFeatures,
+	V329Fix3Features,
+	V329LockEndFeatures,
+	V329SVMDupFeatures,
+	V329SVMLoaderFeatures,
+	V329SVMALTFeatures,
+	V329SVMRPCFeatures,
+	V329SVMSignedBoundFeatures,
+	V329SVMR6Features,
+	V329SVMR7Features,
+	V329SVMR8Features,
+	V329SVMRelayQuotaFeatures,
+	V329LightnodeRewardFeatures,
+)
+
+// ReleaseV3_2_10ProtocolFeatures is what the v3.2.10 release handler enables
+// at its plan height. Each item of the release keeps its list in its own file.
+var ReleaseV3_2_10ProtocolFeatures = concatFeatures(
+	V3210FixFeatures,
+	V3210XVMSVMFeatures,
+)
+
 // AllProtocolFeatures lists every feature this binary ENABLES: a fresh chain
 // enables all of them at genesis, and the release upgrade handler enables
 // them at the plan height. A feature that is not yet released is listed in
 // StagedProtocolFeatures instead: the code is in the binary, the switch stays
 // off on every chain, and a later release's handler turns it on.
-var AllProtocolFeatures = concatFeatures(ReleaseV3_2_0ProtocolFeatures, ReleaseV3_2_2ProtocolFeatures, ReleaseV3_2_3ProtocolFeatures, ReleaseV3_2_4ProtocolFeatures, ReleaseV3_2_5ProtocolFeatures, ReleaseV3_2_6ProtocolFeatures, ReleaseV3_2_7ProtocolFeatures, ReleaseV3_2_8ProtocolFeatures)
+var AllProtocolFeatures = concatFeatures(ReleaseV3_2_0ProtocolFeatures, ReleaseV3_2_2ProtocolFeatures, ReleaseV3_2_3ProtocolFeatures, ReleaseV3_2_4ProtocolFeatures, ReleaseV3_2_5ProtocolFeatures, ReleaseV3_2_6ProtocolFeatures, ReleaseV3_2_7ProtocolFeatures, ReleaseV3_2_8ProtocolFeatures, ReleaseV3_2_9ProtocolFeatures, ReleaseV3_2_10ProtocolFeatures)
 
 // StagedProtocolFeatures are known to this binary and enabled by no path in
 // it. Moving one to AllProtocolFeatures is what releases it.
-var StagedProtocolFeatures = []string{}
+var StagedProtocolFeatures = []string{
+	FeatureSVMRemainingComputeUnitsStaged,
+	FeatureSVMCryptoSyscallsStaged,
+}
 
 func concatFeatures(lists ...[]string) []string {
 	var out []string

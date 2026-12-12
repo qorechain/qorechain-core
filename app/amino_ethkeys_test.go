@@ -14,7 +14,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/auth/migrations/legacytx"
 )
 
-// QSR-2026-0491: the simulate path amino-encodes a StdSignature carrying the
+// The simulate path amino-encodes a StdSignature carrying the
 // signer's stored pubkey with legacy.Cdc. Without the eth key types that
 // failed for every eth_secp256k1 account that had signed before.
 func TestRegisterEthKeysOnLegacyAmino(t *testing.T) {

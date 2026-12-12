@@ -288,7 +288,7 @@ func TestConversionStaticRate(t *testing.T) {
 		t.Fatal("fee events missing")
 	}
 	// The uqor paid to the fee collector travels on to the failed_tx burn
-	// channel (QSR-2026-0624 F-1).
+	// channel.
 	if paid, ok := ConvertedFee(ctx); !ok || !paid.Equal(math.NewInt(19_400)) {
 		t.Fatalf("converted fee in the context %v %v, want 19400", paid, ok)
 	}
@@ -478,6 +478,27 @@ func TestLegacyDecoratorRefusesInSimulation(t *testing.T) {
 		_, err := d.AnteHandle(ctx, feeTx{fee: sdk.NewCoins(sdk.NewInt64Coin(denom, 1)), gas: 1, payer: payer}, true, final)
 		if !errors.Is(err, types.ErrUnsupportedDenom) {
 			t.Fatalf("%s simulation: %v", denom, err)
+		}
+	}
+}
+
+// Only a fee of exactly one native coin passes the legacy
+// decorator. A fee whose first coin is native but that carries another coin
+// is refused in simulation (where MinGasPriceDecorator does not look) and on
+// the deliver path, which MinGasPriceDecorator already refuses earlier.
+func TestLegacyDecoratorRefusesMultiCoinFee(t *testing.T) {
+	cfg := types.DefaultGasAbstractionConfig()
+	cfg.AcceptedTokens = append(cfg.AcceptedTokens, types.AcceptedFeeToken{Denom: usdc, ConversionRate: "1"})
+	d := NewGasAbstractionDecorator(mockGasAbstractionKeeper{enabled: true, config: cfg})
+	ctx := ctxAt(5)
+	multi := sdk.Coins{sdk.NewInt64Coin("uqor", 10), sdk.NewInt64Coin("zzz/other", 1)}
+	for _, sim := range []bool{true, false} {
+		_, err := d.AnteHandle(ctx, feeTx{fee: multi, gas: 1, payer: payer}, sim, final)
+		if !errors.Is(err, types.ErrUnsupportedDenom) {
+			t.Fatalf("simulate=%v: [native, other] fee: %v", sim, err)
+		}
+		if _, err := d.AnteHandle(ctx, feeTx{fee: sdk.NewCoins(sdk.NewInt64Coin("uqor", 10)), gas: 1, payer: payer}, sim, final); err != nil {
+			t.Fatalf("simulate=%v: single native fee refused: %v", sim, err)
 		}
 	}
 }

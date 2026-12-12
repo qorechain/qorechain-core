@@ -27,7 +27,7 @@ const mldsa87RhoSize = 32
 // for. An ML-DSA public key is rho || t1, and every byte string of the right
 // length decodes as one. When t1 is all zero the verification equation no
 // longer depends on the challenge, so anyone can forge a signature for any
-// message (QSR-2026-0538, proven against the fips204 crate the chain links).
+// message (proven against the fips204 crate the chain links).
 // Such a key protects nothing. Only the algorithms this binary ships are
 // judged; an unknown one returns false.
 func IsDegeneratePublicKey(algo AlgorithmID, pub []byte) bool {
@@ -50,7 +50,7 @@ func IsDegeneratePublicKey(algo AlgorithmID, pub []byte) bool {
 // (FeaturePQCRegistrationIntegrity): a registration must carry a post-quantum
 // key, and one that protects something. classical_only records a key the
 // hybrid ante can never verify, which left the account unable to send
-// anything again (QSR-2026-0550, 0400).
+// anything again.
 func ValidateRegisteredKey(keyType string, algo AlgorithmID, pub []byte) error {
 	if keyType == KeyTypeClassicalOnly {
 		return ErrWeakPQCKey.Wrap("key_type classical_only registers no post-quantum key; " +
@@ -156,6 +156,11 @@ func PQCConsentMsgTypeURLs() []string {
 		sdk.MsgTypeURL(&MsgCloseEVMWindow{}),
 		sdk.MsgTypeURL(&MsgAuthorizeEVMDelegation{}),
 		sdk.MsgTypeURL(&MsgClearEVMDelegation{}),
+		// The SVM window (v3.2.9) is the same consent for the SVM lane. The
+		// messages are new, so listing them changes nothing below the v3.2.9
+		// plan height.
+		sdk.MsgTypeURL(&MsgOpenSVMWindow{}),
+		sdk.MsgTypeURL(&MsgCloseSVMWindow{}),
 	}
 }
 

@@ -18,6 +18,12 @@ jobs:
         with:
           go-version: '1.26'
 
+      # x/pqc links libqorepqc; it is built from pqc/ on every run.
+      - name: Build libqorepqc
+        run: |
+          ./scripts/build-pqc.sh
+          echo "LD_LIBRARY_PATH=$PWD/lib/linux_amd64" >> "$GITHUB_ENV"
+
       - name: Build Chain Binary
         run: CGO_ENABLED=1 go build -o qorechaind ./cmd/qorechaind/
 
@@ -27,10 +33,10 @@ jobs:
       - name: Build Indexer
         run: cd indexer && go build ./...
 
-      # The govauth handler sweep needs the proprietary handler tree, which this
-      # public build does not have; it fails in CI unless told outright that
+      # The govauth handler sweep needs every handler, and some are not in this
+      # repository; it fails in CI unless told outright that
       # only the declarations half can run here. The full sweep runs in the
-      # proprietary tree's `make test`.
+      # network build's tests.
       - name: Run Tests
         env:
           QORE_AUTHORITY_SWEEP: declarations-only
@@ -48,6 +54,12 @@ jobs:
         uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
           go-version: '1.26'
+
+      # x/pqc links libqorepqc; it is built from pqc/ on every run.
+      - name: Build libqorepqc
+        run: |
+          ./scripts/build-pqc.sh
+          echo "LD_LIBRARY_PATH=$PWD/lib/linux_amd64" >> "$GITHUB_ENV"
 
       - name: Run go vet
         run: CGO_ENABLED=1 go vet ./...

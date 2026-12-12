@@ -165,7 +165,7 @@ func (w EVMAuthWindow) NamesValidator(a common.Address) bool {
 // carries plus its maximum fee. A token transfer, an approval or any other
 // contract call carries value zero, so inside a live window a stolen classical
 // key could move every ERC-20 balance of the account while the window still
-// showed budget left (QSR-2026-0347, -0552). A contract's tokens cannot be
+// showed budget left. A contract's tokens cannot be
 // priced in uqor, so the only sound bound for them is on WHERE the
 // transaction may go, chosen by the holder of the post-quantum key when the
 // window is opened:

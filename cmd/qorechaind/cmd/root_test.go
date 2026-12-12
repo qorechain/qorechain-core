@@ -37,7 +37,7 @@ func TestRootCommandConstructs(t *testing.T) {
 	}
 }
 
-// TestEVMSendGenerateOnly pins QSR-2026-0267: the EVM module basic registered
+// TestEVMSendGenerateOnly checks the EVM module basic registered
 // on the root command carries an address codec, so `tx evm send` builds a
 // MsgSend instead of panicking on a nil codec.
 func TestEVMSendGenerateOnly(t *testing.T) {
@@ -93,7 +93,7 @@ func captureStdout(t *testing.T, f func()) string {
 	return <-done
 }
 
-// TestInitAppConfigPinsKnownNetworks pins the init-time half of QSR-2026-0151:
+// TestInitAppConfigPinsKnownNetworks pins the init-time half:
 // a home initialised for a public network without QORE_EVM_CHAIN_ID gets that
 // network's EVM chain ID in app.toml, so the start-up cross-check accepts it.
 func TestInitAppConfigPinsKnownNetworks(t *testing.T) {

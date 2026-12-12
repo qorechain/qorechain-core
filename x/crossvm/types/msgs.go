@@ -1,6 +1,8 @@
 package types
 
 import (
+	"sync/atomic"
+
 	errorsmod "cosmossdk.io/errors"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -79,8 +81,30 @@ func (m *MsgUpdateParams) ValidateBasic() error {
 	if _, err := sdk.AccAddressFromBech32(m.Authority); err != nil {
 		return errorsmod.Wrapf(ErrInvalidMessage, "invalid authority address: %s", err)
 	}
-	return m.Params().ValidateUpdate()
+	// "svm:<program>" entries and their pins (crossvm-bridge-svm, v3.2.10)
+	// pass only while the switch is on in the state the block runs on (see
+	// SetSVMBridgeShapesAdmitted); below it this is exactly ValidateUpdate,
+	// so a proposal or transaction carrying them is refused where and as it
+	// was before v3.2.10, and history replays identically. The message
+	// server checks the switch again at execution.
+	return m.Params().ValidateUpdateWith(svmBridgeShapesAdmitted.Load())
 }
+
+// svmBridgeShapesAdmitted mirrors crossvm-bridge-svm for the stateless
+// MsgUpdateParams check.
+var svmBridgeShapesAdmitted atomic.Bool
+
+// SetSVMBridgeShapesAdmitted sets whether MsgUpdateParams.ValidateBasic
+// admits SVM allowlist entries. The application sets it from the
+// crossvm-bridge-svm switch before every block's transactions (after the
+// block's upgrade, so the upgrade block itself admits them) and after a
+// state-sync restore; a value derived from committed state, the same on
+// every node for every block. Off by default (a client process, a node
+// before its first block): exactly the v3.2.9 check.
+func SetSVMBridgeShapesAdmitted(on bool) { svmBridgeShapesAdmitted.Store(on) }
+
+// SVMBridgeShapesAdmitted reports the value SetSVMBridgeShapesAdmitted set.
+func SVMBridgeShapesAdmitted() bool { return svmBridgeShapesAdmitted.Load() }
 
 // Params returns the parameter set the message installs.
 func (m *MsgUpdateParams) Params() Params {
@@ -102,5 +126,6 @@ func (m *MsgUpdateParams) Params() Params {
 		WasmCongestionTargetBps:  m.WasmCongestionTargetBps,
 		MaxBlockUploadBps:        m.MaxBlockUploadBps,
 		MaxQueueTimeoutsPerBlock: m.MaxQueueTimeoutsPerBlock,
+		BridgeSVMStrictCPI:       m.BridgeSvmStrictCpi,
 	}
 }

@@ -12,7 +12,7 @@ import (
 	evmtypes "github.com/cosmos/evm/x/vm/types"
 )
 
-// QSR-2026-0577: the EVM dynamic-fee extension option is not registered in
+// The EVM dynamic-fee extension option is not registered in
 // the app, so a Cosmos tx carrying it never decodes. The ante route and the
 // extension checker entry for it were dead code and are gone; this pins the
 // premise that made removing them a no-op.

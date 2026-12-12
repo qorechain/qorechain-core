@@ -13,7 +13,9 @@ import (
 // the placeholders they used before ("0x1234", "qor1sender") were the very confusion
 // the sender check exists to catch, and one of them was a lane-native EVM string in
 // the field every target parses with the canonical codec.
-var testSender = sdk.AccAddress([]byte("crossvm-test-sender0")).String()
+// It is rendered when a test runs, not at package init: the prefix is set in
+// TestMain (main_test.go), after package variables are initialised.
+func testSender() string { return sdk.AccAddress([]byte("crossvm-test-sender0")).String() }
 
 func TestCrossVMMessageValidation(t *testing.T) {
 	tests := []struct {
@@ -27,7 +29,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 				ID:             "test-id-1",
 				SourceVM:       types.VMTypeEVM,
 				TargetVM:       types.VMTypeCosmWasm,
-				Sender:         testSender,
+				Sender:         testSender(),
 				TargetContract: "qor1abc123",
 				Payload:        []byte(`{"execute":{}}`),
 			},
@@ -39,7 +41,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 				ID:             "test-id-2",
 				SourceVM:       types.VMTypeCosmWasm,
 				TargetVM:       types.VMTypeEVM,
-				Sender:         testSender,
+				Sender:         testSender(),
 				TargetContract: "0xdeadbeef",
 				Payload:        []byte{0x01, 0x02},
 			},
@@ -48,7 +50,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 		{
 			name: "empty ID",
 			msg: types.CrossVMMessage{
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       types.VMTypeEVM,
 				TargetVM:       types.VMTypeCosmWasm,
 				TargetContract: "qor1abc",
@@ -60,7 +62,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "same source and target VM",
 			msg: types.CrossVMMessage{
 				ID:             "test-id-3",
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       types.VMTypeEVM,
 				TargetVM:       types.VMTypeEVM,
 				TargetContract: "0x1234",
@@ -72,7 +74,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "empty target contract",
 			msg: types.CrossVMMessage{
 				ID:       "test-id-4",
-				Sender:   testSender,
+				Sender:   testSender(),
 				SourceVM: types.VMTypeEVM,
 				TargetVM: types.VMTypeCosmWasm,
 				Payload:  []byte("test"),
@@ -83,7 +85,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "empty payload",
 			msg: types.CrossVMMessage{
 				ID:             "test-id-5",
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       types.VMTypeEVM,
 				TargetVM:       types.VMTypeCosmWasm,
 				TargetContract: "qor1abc",
@@ -94,7 +96,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "invalid source VM",
 			msg: types.CrossVMMessage{
 				ID:             "test-id-6",
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       "invalid",
 				TargetVM:       types.VMTypeCosmWasm,
 				TargetContract: "qor1abc",
@@ -108,7 +110,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "valid native to EVM message",
 			msg: types.CrossVMMessage{
 				ID:             "test-id-native",
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       types.VMTypeNative,
 				TargetVM:       types.VMTypeEVM,
 				TargetContract: "0xdeadbeef",
@@ -121,7 +123,7 @@ func TestCrossVMMessageValidation(t *testing.T) {
 			name: "native as target is refused",
 			msg: types.CrossVMMessage{
 				ID:             "test-id-native-target",
-				Sender:         testSender,
+				Sender:         testSender(),
 				SourceVM:       types.VMTypeEVM,
 				TargetVM:       types.VMTypeNative,
 				TargetContract: "qor1abc",
@@ -172,7 +174,7 @@ func TestCrossVMMessageMarshalUnmarshal(t *testing.T) {
 		ID:             "test-marshal-1",
 		SourceVM:       types.VMTypeEVM,
 		TargetVM:       types.VMTypeCosmWasm,
-		Sender:         testSender,
+		Sender:         testSender(),
 		SourceContract: "0xsource",
 		TargetContract: "qor1target",
 		Payload:        []byte(`{"method":"transfer"}`),
@@ -217,7 +219,7 @@ func TestGenesisStateValidation(t *testing.T) {
 			ID:             "gen-msg-1",
 			SourceVM:       types.VMTypeEVM,
 			TargetVM:       types.VMTypeCosmWasm,
-			Sender:         testSender,
+			Sender:         testSender(),
 			TargetContract: "qor1target",
 			Payload:        []byte("test"),
 			Status:         types.StatusExecuted,

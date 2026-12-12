@@ -15,7 +15,7 @@ import (
 	"github.com/qorechain/qorechain-core/x/reputation/types"
 )
 
-// Reputation scoring v2 (v3.2.2, QSR-2026-0030, -0312, -0130, -0145).
+// Reputation scoring v2 (v3.2.2).
 //
 // The historical EndBlocker rescored and rewrote every record ever created,
 // every block, and charged each validator missing from the last commit a missed
@@ -102,6 +102,30 @@ func (k Keeper) scoringV2Enabled(ctx sdk.Context) bool {
 	return k.scoringV2 != nil && k.scoringV2(ctx)
 }
 
+// SetGovParticipationCompleteGate installs the switch for
+// reputation-gov-participation-complete. Like the scoring v2
+// gate, it must be set before the keeper is copied.
+func (k *Keeper) SetGovParticipationCompleteGate(enabled func(ctx sdk.Context) bool) {
+	k.govPartComplete = enabled
+}
+
+func (k Keeper) govPartCompleteEnabled(ctx sdk.Context) bool {
+	return k.govPartComplete != nil && k.govPartComplete(ctx)
+}
+
+// SetGovParticipationQuorumGate installs the switch for
+// reputation-gov-participation-quorum and the check that
+// tells whether an ended proposal reached quorum. Like the scoring v2 gate,
+// it must be set before the keeper is copied.
+func (k *Keeper) SetGovParticipationQuorumGate(enabled func(ctx sdk.Context) bool, reachedQuorum func(ctx sdk.Context, proposalID uint64) bool) {
+	k.govPartQuorum = enabled
+	k.proposalReachedQuorum = reachedQuorum
+}
+
+func (k Keeper) govPartQuorumEnabled(ctx sdk.Context) bool {
+	return k.govPartQuorum != nil && k.govPartQuorum(ctx)
+}
+
 // endBlockerV2 counts the proposer's block, and rescores the bonded set at
 // each epoch boundary.
 func (k Keeper) endBlockerV2(ctx sdk.Context) error {
@@ -131,6 +155,7 @@ func newReputation(ctx sdk.Context, addr string, params types.ReputationParams) 
 
 type bondedEntry struct {
 	cons   sdk.ConsAddress
+	val    sdk.ValAddress // nil when the operator address does not parse
 	tokens sdkmath.Int
 }
 
@@ -150,7 +175,11 @@ func (k Keeper) rescoreBondedSet(ctx sdk.Context, params types.ReputationParams)
 			return false
 		}
 		tokens := v.GetBondedTokens()
-		set = append(set, bondedEntry{cons: sdk.ConsAddress(consBz), tokens: tokens})
+		var val sdk.ValAddress
+		if va, err := sdk.ValAddressFromBech32(v.GetOperator()); err == nil {
+			val = va
+		}
+		set = append(set, bondedEntry{cons: sdk.ConsAddress(consBz), val: val, tokens: tokens})
 		total = total.Add(tokens)
 		return false
 	})
@@ -167,6 +196,7 @@ func (k Keeper) rescoreBondedSet(ctx sdk.Context, params types.ReputationParams)
 		}
 	}
 	n := int64(len(set))
+	partComplete := k.govPartCompleteEnabled(ctx)
 	for _, e := range set {
 		addr := e.cons.String()
 		rep, found := k.GetValidatorReputation(ctx, addr)
@@ -174,6 +204,15 @@ func (k Keeper) rescoreBondedSet(ctx sdk.Context, params types.ReputationParams)
 			rep = newReputation(ctx, addr, params)
 		}
 		rep.InactiveSince = 0
+		// The participation window is kept per operator from the validator's
+		// first settled proposal, record or not; SettleGovParticipation could
+		// only copy it onto a record that already existed. From the switch on
+		// the stored window is what C is computed from.
+		if partComplete && e.val != nil {
+			if w := ctx.KVStore(k.storeKey).Get(govParticipationKey(e.val)); len(w) > 0 {
+				rep.GovParticipation = participationRatio(w).String()
+			}
+		}
 		S := stakeScore(e.tokens, total, n)
 		P := k.signingScore(ctx, e.cons, window)
 		C := contributionScoreV2(rep)
@@ -308,6 +347,14 @@ func (k Keeper) SettleGovParticipation(ctx sdk.Context, proposalID uint64) error
 	if k.proposalStillVoting != nil && k.proposalStillVoting(ctx, proposalID) {
 		return nil
 	}
+	// From reputation-gov-participation-quorum a proposal
+	// that did not reach quorum adds no mark to any window, so refundable
+	// junk proposals cannot flush a validator's participation. Its vote
+	// marks are consumed all the same.
+	if k.govPartQuorumEnabled(ctx) && k.proposalReachedQuorum != nil && !k.proposalReachedQuorum(ctx, proposalID) {
+		k.deleteGovVoteMarks(ctx, proposalID)
+		return nil
+	}
 	store := ctx.KVStore(k.storeKey)
 
 	type bonded struct {
@@ -353,6 +400,13 @@ func (k Keeper) SettleGovParticipation(ctx sdk.Context, proposalID uint64) error
 	}
 
 	// The marks for this proposal have been consumed.
+	k.deleteGovVoteMarks(ctx, proposalID)
+	return nil
+}
+
+// deleteGovVoteMarks deletes the vote marks recorded for a proposal.
+func (k Keeper) deleteGovVoteMarks(ctx sdk.Context, proposalID uint64) {
+	store := ctx.KVStore(k.storeKey)
 	var keys [][]byte
 	iter := storetypes.KVStorePrefixIterator(store, govVoteProposalPrefix(proposalID))
 	for ; iter.Valid(); iter.Next() {
@@ -362,7 +416,6 @@ func (k Keeper) SettleGovParticipation(ctx sdk.Context, proposalID uint64) error
 	for _, key := range keys {
 		store.Delete(key)
 	}
-	return nil
 }
 
 func participationRatio(window []byte) sdkmath.LegacyDec {
@@ -475,9 +528,16 @@ func (k Keeper) recordSlash(ctx sdk.Context, valAddr sdk.ValAddress) {
 	if err != nil {
 		return
 	}
-	rep, found := k.GetValidatorReputation(ctx, sdk.ConsAddress(consBz).String())
+	addr := sdk.ConsAddress(consBz).String()
+	rep, found := k.GetValidatorReputation(ctx, addr)
 	if !found {
-		return
+		// Before reputation-gov-participation-complete a slash of a
+		// validator with no record yet was not counted; from
+		// it the record is created to count it on.
+		if !k.govPartCompleteEnabled(ctx) {
+			return
+		}
+		rep = newReputation(ctx, addr, k.GetParams(ctx))
 	}
 	rep.SlashingEvents++
 	k.SetValidatorReputation(ctx, rep)

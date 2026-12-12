@@ -61,6 +61,51 @@ if [ -z "${SEEDS:-}" ] && [ -z "${PERSISTENT_PEERS:-}" ]; then
     echo "         Set SEEDS and/or PERSISTENT_PEERS so the node can discover the network."
 fi
 
+# 3b. How the node gets the chain's state (v3.2.9). A v3.2.9 binary cannot
+#     replay the live networks from their original genesis (a chain started on
+#     it applies the v3.2.3 least-privilege steps at InitChain),
+#     so a node with no state joins by state sync or from a restored snapshot:
+#       STATESYNC_RPC="https://rpc1:443,https://rpc2:443"  two different trusted RPC servers (required)
+#       TRUST_HEIGHT=<height>  TRUST_HASH=<block hash at that height>
+#     or restore a trusted snapshot of data/ before the first start.
+#     ALLOW_GENESIS_REPLAY=1 lets a node of a chain that was itself started on
+#     this release (a local devnet) sync from its genesis.
+if [ ! -d "$HOME_DIR/data/application.db" ]; then
+    if [ -n "${STATESYNC_RPC:-}" ]; then
+        # The light client of state sync needs two distinct RPC servers (a primary and a witness);
+        # with one, the node refuses state sync at start.
+        NSRV=$(printf '%s' "$STATESYNC_RPC" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' | sort -u | wc -l | tr -d ' ')
+        if [ "$NSRV" -lt 2 ]; then
+            echo "ERROR: STATESYNC_RPC needs at least two different RPC servers, comma-separated (got $NSRV)."
+            exit 1
+        fi
+        if [ -z "${TRUST_HEIGHT:-}" ] || [ -z "${TRUST_HASH:-}" ]; then
+            echo "ERROR: state sync needs TRUST_HEIGHT and TRUST_HASH (a recent block from a node you trust)."
+            exit 1
+        fi
+    fi
+    if [ -n "${STATESYNC_RPC:-}" ] && [ -n "${TRUST_HEIGHT:-}" ] && [ -n "${TRUST_HASH:-}" ]; then
+        echo "Configuring state sync from $STATESYNC_RPC (trust height $TRUST_HEIGHT)"
+        mkdir -p "$HOME_DIR/data/statesync-tmp"
+        awk -v rpc="$STATESYNC_RPC" -v th="$TRUST_HEIGHT" -v hash="$TRUST_HASH" \
+            -v period="${TRUST_PERIOD:-168h0m0s}" -v tmp="$HOME_DIR/data/statesync-tmp" '
+            /^\[/ { sec = $0 }
+            sec == "[statesync]" && /^enable *=/        { print "enable = true"; next }
+            sec == "[statesync]" && /^rpc_servers *=/   { print "rpc_servers = \"" rpc "\""; next }
+            sec == "[statesync]" && /^trust_height *=/  { print "trust_height = " th; next }
+            sec == "[statesync]" && /^trust_hash *=/    { print "trust_hash = \"" hash "\""; next }
+            sec == "[statesync]" && /^trust_period *=/  { print "trust_period = \"" period "\""; next }
+            sec == "[statesync]" && /^temp_dir *=/      { print "temp_dir = \"" tmp "\""; next }
+            { print }' "$CONFIG_DIR/config.toml" > "$CONFIG_DIR/config.toml.new"
+        mv "$CONFIG_DIR/config.toml.new" "$CONFIG_DIR/config.toml"
+    elif [ "${ALLOW_GENESIS_REPLAY:-}" != "1" ]; then
+        echo "ERROR: this node has no chain state, and v3.2.9 cannot replay the network from its genesis."
+        echo "       Set STATESYNC_RPC, TRUST_HEIGHT and TRUST_HASH for state sync, or restore a trusted"
+        echo "       snapshot of data/ first (docs/RUNNING_TESTNET.md, 'Joining an existing network')."
+        exit 1
+    fi
+fi
+
 # 4. Double-sign guard file. `qorechaind start` refuses to boot without
 #    data/priv_validator_state.json, but `init` only writes it on a fresh home.
 #    An operator who restores a published snapshot arrives with config/ already

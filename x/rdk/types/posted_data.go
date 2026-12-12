@@ -6,7 +6,7 @@ import (
 )
 
 // Posted rollup data and the rollup inbox (v3.2.8, FeatureRDKPostRollupData
-// and FeatureRDKBasedSequencing). Design: handoff-v328/RDK-DATA-BASED-DESIGN.md.
+// and FeatureRDKBasedSequencing).
 
 // PostedDataRecord is the commitment the chain keeps for one
 // MsgPostRollupData. The payload itself is not stored in state: it is in the

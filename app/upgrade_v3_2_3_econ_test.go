@@ -32,7 +32,7 @@ func (c *correctingBurnKeeper) CorrectStrandedReserve(sdk.Context) (burntypes.St
 	return before, after, c.changed, c.err
 }
 
-// QSR-2026-0341: the v3.2.3 step calls the burn keeper's correction, reports
+// The v3.2.3 step calls the burn keeper's correction, reports
 // a change with an event, propagates an error, and is a no-op on a keeper
 // without the correction (the public stub).
 func TestUpgradeV323EconCorrectsStrandedReserve(t *testing.T) {

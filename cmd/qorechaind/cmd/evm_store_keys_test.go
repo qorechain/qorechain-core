@@ -6,7 +6,7 @@ import (
 	storetypes "cosmossdk.io/store/types"
 )
 
-// QSR-2026-0520: the EVM keeper builds the StateDB snapshot store from its key
+// The EVM keeper builds the StateDB snapshot store from its key
 // map, so that map must cover every KV store the app mounts, the hand-mounted
 // ones included. Before the fix "evm" itself was missing and every stateful
 // precompile call panicked.

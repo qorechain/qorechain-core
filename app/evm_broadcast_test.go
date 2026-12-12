@@ -58,7 +58,7 @@ func legacyTx(nonce uint64) *ethtypes.Transaction {
 	return ethtypes.NewTx(&ethtypes.LegacyTx{Nonce: nonce})
 }
 
-// QSR-2026-0028: promoted transactions are broadcast through the client
+// Promoted transactions are broadcast through the client
 // context the node registers after it starts, not the one captured when the
 // mempool was built.
 func TestEVMBroadcasterUsesTheLateClient(t *testing.T) {
@@ -117,13 +117,27 @@ func TestEVMBroadcasterNeverBlocksThePool(t *testing.T) {
 	}
 }
 
+// startEVMTestApp starts the full build's shared test app (nil in the public
+// build); see TestEncodeEVMTxCarriesTheEthereumExtension.
+var startEVMTestApp func(t *testing.T)
+
 // The bytes are an Ethereum transaction as eth_sendRawTransaction builds it:
 // the ante handler routes on the extension option and refuses a bare
 // MsgEthereumTx.
 func TestEncodeEVMTxCarriesTheEthereumExtension(t *testing.T) {
-	_ = evmtypes.NewEVMConfigurator().WithEVMCoinInfo(evmtypes.EvmCoinInfo{
-		Denom: BaseDenom, ExtendedDenom: ExtendedDenom, DisplayDenom: DisplayDenom, Decimals: uint32(evmtypes.SixDecimals),
-	}).Configure() // may already be configured in this test binary
+	// The EVM coin info is process-wide and set once. In the full build x/vm's
+	// InitGenesis sets it when the shared test app starts and panics ("EVM
+	// coin info already set") if a test set it first (go test -shuffle=2,
+	// v3.2.9 final merge), so there the shared app is started instead
+	// (startEVMTestApp, set by the full build's tests); the public build
+	// configures it here, as before.
+	if startEVMTestApp != nil {
+		startEVMTestApp(t)
+	} else {
+		_ = evmtypes.NewEVMConfigurator().WithEVMCoinInfo(evmtypes.EvmCoinInfo{
+			Denom: BaseDenom, ExtendedDenom: ExtendedDenom, DisplayDenom: DisplayDenom, Decimals: uint32(evmtypes.SixDecimals),
+		}).Configure() // may already be configured in this test binary
+	}
 	encCfg := evmencoding.MakeConfig(EVMChainIDTestnet)
 	evmtypes.RegisterInterfaces(encCfg.InterfaceRegistry)
 

@@ -40,7 +40,7 @@ func (d BurnTxCountDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bo
 type failedFeeKey struct{}
 
 // BurnFailedFeeDecorator implements the ante half of the failed_tx burn
-// channel (QSR-2026-0255). It must run after the fee is deducted.
+// channel. It must run after the fee is deducted.
 //
 // Nothing used to record which fees came from failed transactions, so the
 // failed_tx_burn_rate parameter was never applied. The two halves work with
@@ -68,7 +68,7 @@ type failedFeeKey struct{}
 // A fee paid in a non-native denom is converted before DeductFee would run, and
 // the transaction the later decorators see still carries the foreign fee, for
 // which the checker errors or finds no uqor. Re-deriving the fee from the
-// transaction then records nothing (QSR-2026-0624 F-1, QSR-2026-0633). From
+// transaction then records nothing. From
 // the converted-fee switch the decorator records the uqor the conversion paid
 // to the fee collector, which the conversion step hands over in the context.
 type BurnFailedFeeDecorator struct {

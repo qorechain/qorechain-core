@@ -4,6 +4,7 @@ package qorechain.bridge.v1;
 option go_package = "github.com/qorechain/qorechain-core/x/bridge/types";
 
 import "google/api/annotations.proto";
+import "qorechain/bridge/v1/qcb.proto";
 
 // Query defines the gRPC query service for the bridge module.
 service Query {
@@ -35,6 +36,31 @@ service Query {
   rpc Operations(QueryOperationsRequest) returns (QueryOperationsResponse) {
     option (google.api.http).get = "/qorechain/bridge/v1/operations";
   }
+  // QCB v3.2.9.
+  rpc QCBParams(QueryQCBParamsRequest) returns (QueryQCBParamsResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/params";
+  }
+  rpc QCBRoutes(QueryQCBRoutesRequest) returns (QueryQCBRoutesResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/routes";
+  }
+  rpc QCBAssets(QueryQCBAssetsRequest) returns (QueryQCBAssetsResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/assets/{route}";
+  }
+  rpc QCBDeposit(QueryQCBDepositRequest) returns (QueryQCBDepositResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/deposit/{id}";
+  }
+  rpc QCBWithdrawal(QueryQCBWithdrawalRequest) returns (QueryQCBWithdrawalResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/withdrawal/{id}";
+  }
+  rpc QCBWithdrawals(QueryQCBWithdrawalsRequest) returns (QueryQCBWithdrawalsResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/withdrawals/{route}";
+  }
+  rpc QCBEthLightClient(QueryQCBEthLightClientRequest) returns (QueryQCBEthLightClientResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/eth_light_client";
+  }
+  rpc QCBPendingChanges(QueryQCBPendingChangesRequest) returns (QueryQCBPendingChangesResponse) {
+    option (google.api.http).get = "/qorechain/bridge/v1/qcb/pending_changes";
+  }
 }
 
 message BridgeConfigView {
@@ -63,6 +89,9 @@ message BridgeValidatorView {
   string reputation = 3;
   bool active = 4;
   int64 registered_at = 5;
+  // pqc_pubkey is the validator's registered ML-DSA-87 key (2592 bytes), so a
+  // watchtower can check attestations without pinned keys (QCB, v3.2.9).
+  bytes pqc_pubkey = 6;
 }
 
 message BridgeOperationView {

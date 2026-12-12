@@ -5,13 +5,13 @@ package types
 const (
 	// StakeAuthorization allow and deny lists compare validator addresses by
 	// their decoded bytes, not by their string form, so an all-uppercase
-	// bech32 address no longer slips past a deny list (QSR-2026-0500). The
+	// bech32 address no longer slips past a deny list. The
 	// switch lives in the patched SDK (deps/patches/cosmos-sdk/0003).
 	FeatureStakeAuthzCanonicalValidator = "stake-authz-canonical-validator"
 
 	// The three vesting-creation messages are refused unless the sender
 	// creates the account for itself, or the sender is governance or holds a
-	// circuit-breaker permission over that message (QSR-2026-0402). The switch
+	// circuit-breaker permission over that message. The switch
 	// lives in the patched SDK (deps/patches/cosmos-sdk/0004).
 	FeatureVestingCreateSelfOnly = "vesting-create-self-only"
 )

@@ -9,7 +9,7 @@ set -euo pipefail
 # gentx; the coordinator collects them (see VALIDATOR GENTX section).
 #
 # Unlike the testnet, mainnet has NO faucet and NO unauthenticated state-mutating
-# RPC (QORE_SVM_RPC_ALLOW_WRITES is left unset).
+# RPC (the SVM RPC is read-only in every build from v3.2.9).
 #
 # Allocation wallet addresses MUST be provided via environment variables — they
 # are foundation-controlled (ideally multisig). The script refuses to run with

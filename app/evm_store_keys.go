@@ -8,7 +8,7 @@ import (
 )
 
 // completeEVMStoreKeys gives the EVM keeper every KV store the application
-// mounts (QSR-2026-0520).
+// mounts.
 //
 // The EVM keeper takes a map of store keys and builds the StateDB's snapshot
 // store from it whenever a stateful precompile runs. That map came from the

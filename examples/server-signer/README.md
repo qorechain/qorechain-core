@@ -38,21 +38,33 @@ the **registration tx itself is classical-exempt** so you can bootstrap. Do this
 once for the hot wallet:
 
 ```bash
-# (a) generate + store a Dilithium-5 / ML-DSA-87 key and print its pubkey hex
-qorechaind tx pqc gen-key hotwallet --from hotwallet
-#   -> stored Dilithium-5 private key: ~/.qorechaind/pqc/hotwallet.dilithium
+# (a) derive the ML-DSA-87 key from the hot wallet's mnemonic (canonical,
+#     address-bound derivation; the same key this script derives) and print its
+#     pubkey hex. The mnemonic is read from stdin.
+echo "$QORE_MNEMONIC" | qorechaind tx pqc recover-key hotwallet <qor1-hot-wallet-address>
+#   -> recovered Dilithium-5 private key: ~/.qorechaind/pqc/hotwallet.dilithium
 #   -> public_key_hex: <PUB_HEX>
 
-# (b) register that pubkey on-chain as a hybrid key (classical-signed, exempt)
-qorechaind tx pqc register-key <PUB_HEX> hybrid --from hotwallet --chain-id qorechain-diana
+# (b) register that pubkey on-chain as a hybrid key (classical-signed, exempt);
+#     --pqc-key attaches a proof of possession of the key
+qorechaind tx pqc register-key-v2 dilithium5 <PUB_HEX> hybrid --pqc-key hotwallet \
+  --from hotwallet --chain-id qorechain-diana --fees 100000uqor --gas 400000
 ```
+
+`tx pqc gen-key` would instead draw a **random** key: it is not derived from the
+mnemonic and can never be re-derived from it, so this script could not produce
+it. If you use gen-key, back up the key file and pass its secret key hex as
+`QORE_PQC_SK_HEX`.
 
 After registration, every further tx from that account MUST be hybrid-signed.
 
-> This Node script can **derive** an ML-DSA-87 key deterministically from the
-> mnemonic (via SHAKE-256) instead of reading the CLI's `.dilithium` file. If you
-> let it derive, register the public key it prints on first run. To instead reuse
-> the exact key the CLI generated, export its hex as `QORE_PQC_SK_HEX`.
+> Without `QORE_PQC_SK_HEX` this script **derives** the ML-DSA-87 key as
+> `SHAKE-256("qorechain:pqc:v1|" + address + "|" + mnemonic, 32)`, with the
+> address in canonical lower-case bech32 form and the mnemonic normalised (lower
+> case, single spaces): the derivation of the SDK, the wallet adapter and
+> `tx pqc recover-key`. It prints the public key it derived; it must match the
+> registered one. To reuse a random key from `gen-key` instead, export its secret
+> key hex as `QORE_PQC_SK_HEX`.
 
 ## Run
 
@@ -79,9 +91,12 @@ node --check sign-and-broadcast.mjs   # prints nothing, exit 0 if valid
 - **Denominations:** the Cosmos/bank denom is `uqor` (6 decimals; 1 QOR =
   1,000,000 uqor). The EVM lane uses an 18-decimal view — irrelevant here, this
   is the native rail.
+- **Fees:** the minimum gas price is 0.1 uqor per gas; the script pays 100,000
+  uqor for 400,000 gas. Check the node's current price before going live.
 - **Hybrid framing** is identical to the chain's `tx pqc cosign`:
-  `B0 = TxBody{messages, memo, timeoutHeight}` (no extension);
-  `sigP = ML-DSA-87.sign( BE32(len B0)‖B0‖BE32(len authInfo)‖authInfo )`;
+  `B0` = the tx body without the `PQCHybridSignature` extension (every other
+  field kept); `sigP` = ML-DSA-87 signature over the chain-bound v2 hybrid sign
+  bytes of `B0` and the auth info (see `HybridSignBytes` in `x/pqc/types`);
   the extension `PQCHybridSignature{algorithmId=1, sigP}` is baked into the body
   BEFORE the classical secp256k1 signature is taken over the final `SignDoc`.
   All of that lives in `@qorechain/wallet-adapter`'s `QoreChainSigner`.
@@ -89,4 +104,4 @@ node --check sign-and-broadcast.mjs   # prints nothing, exit 0 if valid
   manager / HSM, never on disk in plaintext. This example reads env vars only.
 
 See `../../docs/EXCHANGE_INTEGRATION.md` for the full two-rail integration
-runbook (EVM no-PQC vs. Cosmos-native PQC).
+runbook (EVM lane inside a post-quantum window vs. Cosmos-native PQC).

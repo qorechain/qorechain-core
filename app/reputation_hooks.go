@@ -16,7 +16,7 @@ import (
 // Every hook is a no-op below the reputation-scoring switch, so blocks before
 // it replay unchanged. They exist for reputation scoring v2: governance
 // participation feeds ContributionScore, and a removed validator's record is
-// deleted (QSR-2026-0030, -0312, -0145).
+// deleted.
 func ProvideReputationHooks(k *reputationkeeper.Keeper) (govtypes.GovHooksWrapper, stakingtypes.StakingHooksWrapper) {
 	h := reputationkeeper.NewHooks(k)
 	return govtypes.GovHooksWrapper{GovHooks: h}, stakingtypes.StakingHooksWrapper{StakingHooks: h}

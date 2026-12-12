@@ -71,20 +71,24 @@ message construction with the type URLs (e.g. `/qorechain.amm.v1.MsgCreatePool`)
 > **cosmos** transaction must carry a Dilithium-5 hybrid-signature extension
 > (`/qorechain.pqc.v1.PQCHybridSignature`) in addition to its secp256k1
 > signature. Exempt: PQC key registration/migration txs (bootstrap) and genesis
-> gentxs. **EVM txs are unaffected** (separate `eth_secp256k1` ante path). A
+> gentxs. **EVM txs** carry no hybrid extension, but are admitted only from an
+> account with a registered PQC key and an open EVM window (`tx pqc
+> open-evm-window`). A
 > plain CosmJS/relayer tx without the extension is rejected. Until your wallet/
 > SDK produces the extension, use the CLI: register once, then sign with the
 > hybrid signer:
 >
 > ```bash
-> qorechaind tx pqc gen-key mypqc                 # client-side Dilithium-5 key
+> qorechaind tx pqc gen-key mypqc                 # random key: back up the file, it cannot be re-derived
 > qorechaind tx pqc register-key <printed-pubkey-hex> hybrid --from mykey
 > qorechaind tx bank send mykey <to> 1000uqor --generate-only > tx.json
 > qorechaind tx pqc cosign tx.json --from mykey --pqc-key mypqc --chain-id qorechain-diana
 > ```
 >
 > The cosign command computes the documented sign-bytes, Dilithium-signs via the
-> PQC FFI, attaches the extension, secp256k1 co-signs, and broadcasts. The
+> PQC FFI, attaches the extension, secp256k1 co-signs, and broadcasts.
+> `gen-key` draws a random key that no mnemonic reproduces; for a key you can
+> recreate, use `echo "<mnemonic>" | qorechaind tx pqc recover-key mypqc <qor1-address>`. The
 > classical signature is what external networks verify at bridge **egress** —
 > hybrid is the on-chain norm, single-classical only leaves the network.
 
@@ -145,19 +149,22 @@ qorechaind query <module> params     # most modules expose params
 
 QoreChain ships as an **open core**:
 
-- **Community build** (`go build ./cmd/qorechaind`, no build tags): the public
-  `qorechain-core` repo. Licensed modules are compiled in as **stub keepers**
-  (e.g. `x/pqc`, `x/svm`, `x/license` stubs). Use it to **sync, query, and
-  submit transactions** — exchanges and integrators need nothing more.
-- **Full build** (`-tags full` + an overlay of the private extensions repo +
-  the `libqorepqc` / `libqoresvm` Rust libraries): the real keepers, PQC FFI,
-  SVM executor, and on-chain license enforcement.
+- **Community build** (`make build`): this repository alone. These modules are
+  here with their full implementation, the same source the network build
+  compiles: `x/pqc` and its Rust library `libqorepqc` (`pqc/`),
+  `x/stakingtier`, `x/amm`, `x/lightnode`, `x/burn`, `x/inflation` and
+  `x/gasabstraction`. The remaining custom modules (among them `x/svm`,
+  `x/crossvm`, `x/bridge`, `x/license`, `x/rdk` and `x/abstractaccount`) are
+  present as types, interfaces and stub keepers.
+- **Network build**: the release binary the public networks run. It adds the
+  implementation of the remaining modules, `libqoresvm` and patched
+  dependencies.
 
-> ⚠️ **Consensus homogeneity.** The community and full builds are *different
-> state machines*. Every validator — and every node that must stay in consensus
-> with a feature-active network — MUST run the **full** binary. The community
-> build is for read/integration use only. See
-> [Building from Source](gitbook/developer-guide/building-from-source.md).
+> **Consensus homogeneity.** The two builds are different state machines. Every
+> node on a public network, validator or not, must run the release binary from
+> `https://download.qore.host/<testnet|mainnet>/latest.json`; the community build
+> refuses to start on one. Use it to read, test and reuse the open modules, to
+> run a local chain, and as a client.
 
 To add a module: write its `proto/qorechain/<mod>/v1/{tx,query}.proto`, run
 `buf generate`, implement the keeper + `Msg`/`Query` servers, register it in

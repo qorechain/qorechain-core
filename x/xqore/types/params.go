@@ -20,7 +20,7 @@ type LockMultiplierTier struct {
 }
 
 // MaxGovernanceMultiplier is the largest voting-power multiplier xQORE may
-// grant (QSR-2026-0377). It was documented as 2.0x but never enforced, so a
+// grant. It was documented as 2.0x but never enforced, so a
 // params value of 100x would have validated.
 var MaxGovernanceMultiplier = math.LegacyNewDec(2)
 
@@ -73,14 +73,14 @@ func (p Params) Validate() error {
 		return fmt.Errorf("governance_multiplier must be between 1 and %s, got %s",
 			MaxGovernanceMultiplier, p.GovernanceMultiplier)
 	}
-	if p.MinLockAmount.IsNegative() {
+	if p.MinLockAmount.IsNil() || p.MinLockAmount.IsNegative() {
 		return fmt.Errorf("min_lock_amount must be non-negative")
 	}
 	if len(p.ExitPenaltySchedule) == 0 {
 		return fmt.Errorf("exit_penalty_schedule must not be empty")
 	}
 	for i, tier := range p.ExitPenaltySchedule {
-		if tier.PenaltyRate.IsNegative() || tier.PenaltyRate.GT(math.LegacyOneDec()) {
+		if tier.PenaltyRate.IsNil() || tier.PenaltyRate.IsNegative() || tier.PenaltyRate.GT(math.LegacyOneDec()) {
 			return fmt.Errorf("penalty_schedule[%d]: rate must be between 0 and 1", i)
 		}
 	}
@@ -108,7 +108,7 @@ func (p Params) Validate() error {
 			return fmt.Errorf("lock_multiplier_schedule[%d]: min_duration must be strictly increasing", i)
 		}
 	}
-	if p.PenaltyBurnRate.IsNegative() || p.PenaltyBurnRate.GT(math.LegacyOneDec()) {
+	if p.PenaltyBurnRate.IsNil() || p.PenaltyBurnRate.IsNegative() || p.PenaltyBurnRate.GT(math.LegacyOneDec()) {
 		return fmt.Errorf("penalty_burn_rate must be between 0 and 1")
 	}
 	if p.RebaseInterval < 1 {

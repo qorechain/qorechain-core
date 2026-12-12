@@ -71,7 +71,7 @@ func TestValidateSpendingRuleBounds(t *testing.T) {
 		rule SpendingRule
 		want string
 	}{
-		// QSR-2026-0611 as reported: enabled, only a vacuous denom_limits entry.
+		// Enabled, only a vacuous denom_limits entry.
 		{SpendingRule{Enabled: true, DenomLimits: []*DenomLimit{{Denom: "uqor"}}}, "neither per_tx_limit nor daily_limit"},
 		// The worse case: real rule-level limits plus an empty entry for uqor,
 		// which would make uqor unbounded.
@@ -110,7 +110,7 @@ func TestValidateBasicUnchangedByRuleBounds(t *testing.T) {
 	}
 }
 
-// Duplicates are compared by canonical denom (QSR-2026-0611 item 3), already
+// Duplicates are compared by canonical denom, already
 // refused by ValidateSpendingPolicy.
 func TestDuplicateDenomLimitsByCanonicalDenom(t *testing.T) {
 	r := SpendingRule{Enabled: true, DenomLimits: []*DenomLimit{

@@ -158,6 +158,10 @@ func (app *QoreChainApp) updateWasmCongestion(ctx sdk.Context) {
 func (app *QoreChainApp) preBlockerSyncingWasmGas(ctx sdk.Context, req *abci.RequestFinalizeBlock) (*sdk.ResponsePreBlock, error) {
 	res, err := app.App.PreBlocker(ctx, req)
 	app.syncWasmGasMultiplier(ctx)
+	// crossvm-bridge-svm: the stateless MsgUpdateParams check admits SVM
+	// allowlist entries from the block the switch is on in (after the
+	// block's upgrade), exactly as the switch says.
+	app.syncSVMBridgeShapes(ctx)
 	// The block's CosmWasm execution budget starts full (wasm_block_budget.go).
 	app.resetWasmBlockBudget(ctx)
 	return res, err
@@ -190,5 +194,22 @@ func (app *QoreChainApp) ApplySnapshotChunk(req *abci.RequestApplySnapshotChunk)
 // sets it again.
 func (app *QoreChainApp) syncWasmGasMultiplierAfterRestore() {
 	defer func() { _ = recover() }()
-	app.syncWasmGasMultiplier(app.NewUncachedContext(false, cmtproto.Header{}))
+	ctx := app.NewUncachedContext(false, cmtproto.Header{})
+	app.syncWasmGasMultiplier(ctx)
+	app.syncSVMBridgeShapes(ctx)
+}
+
+// prepareCheckStateSync is the PrepareCheckStater: after every commit the
+// wasm gas multiplier and MsgUpdateParams' stateless check follow the
+// committed state, for CheckTx and the next block's ProcessProposal.
+func (app *QoreChainApp) prepareCheckStateSync(ctx sdk.Context) {
+	app.syncWasmGasMultiplier(ctx)
+	app.syncSVMBridgeShapes(ctx)
+}
+
+// syncSVMBridgeShapes sets crossvmtypes.SetSVMBridgeShapesAdmitted from the
+// crossvm-bridge-svm switch in ctx's state (off the gas meter).
+func (app *QoreChainApp) syncSVMBridgeShapes(ctx sdk.Context) {
+	crossvmtypes.SetSVMBridgeShapesAdmitted(app.PQCKeeper != nil &&
+		app.PQCKeeper.ProtocolFeatureEnabled(ctx, pqctypes.FeatureCrossVMBridgeSVM))
 }

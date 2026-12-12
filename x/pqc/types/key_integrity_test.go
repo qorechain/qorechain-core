@@ -10,7 +10,7 @@ import (
 
 func mldsaKey(fill byte) []byte { return bytes.Repeat([]byte{fill}, 2592) }
 
-// A key whose t1 is all zero can be forged by anyone (QSR-2026-0538); rho
+// A key whose t1 is all zero can be forged by anyone; rho
 // alone does not matter.
 func TestIsDegeneratePublicKey(t *testing.T) {
 	zeroT1 := make([]byte, 2592)
@@ -174,6 +174,8 @@ func TestPQCConsentMsgTypeURLs(t *testing.T) {
 		"/qorechain.pqc.v1.MsgCloseEVMWindow",
 		"/qorechain.pqc.v1.MsgAuthorizeEVMDelegation",
 		"/qorechain.pqc.v1.MsgClearEVMDelegation",
+		"/qorechain.pqc.v1.MsgOpenSVMWindow",
+		"/qorechain.pqc.v1.MsgCloseSVMWindow",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %v", got)

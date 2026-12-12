@@ -4,8 +4,7 @@
 // every member's registered KEM key.
 //
 // The chain only parses envelopes (Parse) and checks their structure against
-// the rollup's members; Seal and Open run on clients. Specification:
-// testnet/handoff-v328/RDK-DATA-BASED-DESIGN.md, section 14.
+// the rollup's members; Seal and Open run on clients.
 package privpost
 
 import (

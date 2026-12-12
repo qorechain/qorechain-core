@@ -47,6 +47,11 @@ type SVMKeeper interface {
 	// (testnet faucet). Requires the module account to be funded; never mints.
 	FaucetCreditNative(ctx sdk.Context, svmAddr [32]byte, lamports uint64) error
 
+	// SetCarrierGasPrice wires the chain's fee rate (uqor per gas) for the
+	// Solana base fee under svm-solana-carrier-base-fee (v3.2.9). Called once
+	// during app init.
+	SetCarrierGasPrice(f types.CarrierGasPriceFunc)
+
 	// SetAuthenticatorResolver wires the x/abstractaccount resolver so foreign
 	// wallet keys (e.g. Phantom ed25519) map to the canonical account they act for.
 	SetAuthenticatorResolver(r types.AuthenticatorResolver)

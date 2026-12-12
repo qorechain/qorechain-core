@@ -41,7 +41,7 @@ func TestV328ReleaseListsComposeOnce(t *testing.T) {
 		"RDKModes":   V328RDKModeFeatures,
 		"AI":         V328AIFeatures,
 		"SVM":        V328SVMFeatures,
-		"QSR2":       V328QSR2Features,
+		"QSR2":       V328Fix2Features,
 		"WasmFilter": V328WasmFilterFeatures,
 		"AMMRLAI":    V328AMMRLAIFeatures,
 		"WasmAuthz":  V328WasmAuthzFeatures,

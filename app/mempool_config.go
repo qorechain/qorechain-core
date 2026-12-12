@@ -42,7 +42,7 @@ func DefaultMempoolConfig() MempoolConfig {
 
 // ReadMempoolConfig reads the [qorechain] mempool keys. The Cosmos pool can
 // not be made unbounded from config: a non-positive size falls back to the
-// default, because an unbounded pool is exactly what QSR-2026-0286 is about.
+// default: an unbounded pool lets one sender fill the node's memory.
 // Unparseable or negative budget and skip values also fall back to their
 // defaults; an explicit 0 disables that limit.
 func ReadMempoolConfig(appOpts servertypes.AppOptions) MempoolConfig {

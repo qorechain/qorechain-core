@@ -1,0 +1,71 @@
+syntax = "proto3";
+package qorechain.xqore.v1;
+
+option go_package = "github.com/qorechain/qorechain-core/x/xqore/types";
+
+import "google/api/annotations.proto";
+
+// Query is the xQORE module's read-only query service.
+service Query {
+  // Position returns the xQORE position of an address.
+  rpc Position(QueryPositionRequest) returns (QueryPositionResponse) {
+    option (google.api.http).get = "/qorechain/xqore/v1/position/{address}";
+  }
+  // Totals returns the QORE locked and the xQORE supply.
+  rpc Totals(QueryTotalsRequest) returns (QueryTotalsResponse) {
+    option (google.api.http).get = "/qorechain/xqore/v1/totals";
+  }
+  // Params returns the module parameters.
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/qorechain/xqore/v1/params";
+  }
+}
+
+message QueryPositionRequest {
+  // address is the owner, bech32.
+  string address = 1;
+}
+
+// PositionView is one locked position; amounts are uqor strings.
+message PositionView {
+  string owner = 1;
+  string locked = 2;
+  string x_balance = 3;
+  int64 lock_height = 4;
+  // lock_time is RFC 3339, UTC.
+  string lock_time = 5;
+}
+
+message QueryPositionResponse {
+  bool found = 1;
+  PositionView position = 2;
+}
+
+message QueryTotalsRequest {}
+
+// QueryTotalsResponse: amounts are uqor strings, from the stored totals (no
+// scan of the positions). Exit penalties are redistributed by rebasing
+// xQORE balances, so there is no separate rewards total.
+message QueryTotalsResponse {
+  string total_locked = 1;
+  string total_xqore_supply = 2;
+  reserved 3;
+}
+
+message QueryParamsRequest {}
+
+// TierView is one bracket of a schedule; min_duration is a Go duration string.
+message TierView {
+  string min_duration = 1;
+  string value = 2;
+}
+
+message QueryParamsResponse {
+  string governance_multiplier = 1;
+  string min_lock_amount = 2;
+  repeated TierView exit_penalty_schedule = 3;
+  repeated TierView lock_multiplier_schedule = 4;
+  string penalty_burn_rate = 5;
+  int64 rebase_interval = 6;
+  bool enabled = 7;
+}

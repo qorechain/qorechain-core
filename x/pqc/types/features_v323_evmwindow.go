@@ -6,7 +6,7 @@ const (
 	// authorisation window: native_only (plain native QOR transfers only) and
 	// allowed_targets (listed recipients only). Below the switch a window
 	// cannot be opened with a scope, and a window without one admits exactly
-	// what it always did (QSR-2026-0347, -0552).
+	// what it always did.
 	FeatureEVMPQCWindowTargets = "evm-pqc-window-targets"
 )
 

@@ -19,7 +19,7 @@ All QOR burns flow through the x/burn module, providing a single source of truth
 
 ### Burn Sources
 
-Nine distinct channels feed the burn module:
+Channels that feed the burn module include:
 
 | Source | Description |
 |--------|-------------|
@@ -32,6 +32,7 @@ Nine distinct channels feed the burn module:
 | `manual_burn` | Governance-initiated burns |
 | `contract_callback` | Smart contract burn callbacks |
 | `cross_vm_fee` | Cross-VM messaging fees |
+| `failed_tx` | Extra burn on the fees of failed transactions (see below) |
 
 ### Fee Distribution
 
@@ -44,6 +45,26 @@ The x/burn EndBlocker splits collected fees every block:
 | Treasury | 20% | Protocol development and community pool |
 | Stakers | 10% | Additional delegation rewards |
 | Light Nodes | 3% | Light-node operator rewards (taken from the validator share) |
+
+#### Fees of failed transactions
+
+A transaction whose messages fail (out of gas included) still pays its fee, and
+that fee is split differently from a successful transaction's (`failed_tx`
+channel, on both networks since v3.2.2):
+
+1. At the end of the block, `failed_tx_burn_rate` (default 10%) of the fees of
+   that block's failed transactions is burned first, recorded under the burn
+   source `failed_tx`. The fee counted is the one actually charged (for a fee
+   paid in another token, the converted `uqor`), not the fee the transaction
+   declared, and never more than the fee collector holds.
+2. The rest of the fee collector balance, the remaining 90% of those fees
+   included, is then split as in the table above.
+
+So with the default parameters a failed transaction's fee ends up as: burned
+37% (10% + 27%), validators 33.3%, treasury 18%, stakers 9%, light nodes 2.7%.
+A successful transaction's fee follows the table exactly. Fees are attributed
+per block: CheckTx, simulation and gas estimates are unaffected, and the
+bookkeeping does not change a transaction's `gas_used`.
 
 ### Burn Statistics
 

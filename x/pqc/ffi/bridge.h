@@ -21,6 +21,9 @@ int32_t qore_random_beacon(const uint8_t* seed, size_t seed_len, uint64_t epoch,
 
 // Info
 const char* qore_pqc_version(void);
+/* Source fingerprint (v3.2.9): "qorepqc-source-sha256=<hex>" and "qorepqc-source-commit=<id>". */
+const char* qore_pqc_source_digest(void);
+const char* qore_pqc_source_commit(void);
 const char* qore_pqc_algorithms(void);
 
 /* ---- Algorithm-aware exports (v0.6.0 — Algorithm Agility Framework) ---- */

@@ -113,6 +113,10 @@ const UpgradeNameV3_2_7 = "v3.2.7"
 // enables ReleaseV3_2_8ProtocolFeatures.
 const UpgradeNameV3_2_8 = "v3.2.8"
 
+// UpgradeNameV3_2_9 is the coordinated governance upgrade for the release that
+// enables ReleaseV3_2_9ProtocolFeatures.
+const UpgradeNameV3_2_9 = "v3.2.9"
+
 // relayerFriendlyTxPerMinute is the per-sender ceiling the release sets, in
 // transactions per 30-block window. The module ships a default of 10, which is
 // a wallet's ceiling, not a relayer's.
@@ -250,7 +254,7 @@ func (app *QoreChainApp) registerUpgradeHandlers() {
 		// enforced on it, enabled among the features above: reopening the lane
 		// without that requirement would restore a lane on which a classical
 		// key alone spends the full balance of a post-quantum account, which is
-		// the exposure QSR-2026-0254 describes. Removing an entry that is not
+		// an exposure. Removing an entry that is not
 		// there is a no-op, so a chain that never tripped is unaffected.
 		if err := app.CircuitKeeper.DisableList.Remove(sdkCtx, sdk.MsgTypeURL(&evmtypes.MsgEthereumTx{})); err != nil {
 			return fromVM, err
@@ -274,6 +278,8 @@ func (app *QoreChainApp) registerUpgradeHandlers() {
 	app.UpgradeKeeper.SetUpgradeHandler(UpgradeNameV3_2_6, app.upgradeV3_2_6)
 	app.UpgradeKeeper.SetUpgradeHandler(UpgradeNameV3_2_7, app.upgradeV3_2_7)
 	app.UpgradeKeeper.SetUpgradeHandler(UpgradeNameV3_2_8, app.upgradeV3_2_8)
+	app.UpgradeKeeper.SetUpgradeHandler(UpgradeNameV3_2_9, app.upgradeV3_2_9)
+	app.UpgradeKeeper.SetUpgradeHandler(UpgradeNameV3_2_10, app.upgradeV3_2_10)
 }
 
 // mergeMissingModuleVersions returns fromVM with an entry for every module in

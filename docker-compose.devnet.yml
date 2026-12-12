@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.devnet.yml up --build
 #
 # Smoke tests after boot:
-#   ./scripts/devnet/smoke.sh        — runs the §4.28–§4.30 acceptance items
+# /scripts/devnet/smoke.sh        — runs the §4.28–§4.30 acceptance items
 #
 # Tear down:
 #   docker compose -f docker-compose.devnet.yml down -v
